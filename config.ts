@@ -35,7 +35,7 @@ export type RouteConfig = {
   kind: RealmKind;
   icon: string;
   authorId: string;
-  repositoryUrl: string;
+  repositoryUrl?: string;
   targetOrigin: string;
   bufferMedia?: boolean;
   entryPath?: string;
@@ -113,7 +113,7 @@ export function loadConfig(file: string): RouterConfig {
     if (!(route.atlas.scale > 0) || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(route.atlas.art)) {
       throw new Error(`Invalid atlas artwork for ${route.label}`);
     }
-    if (!/^https:\/\/github\.com\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+\/?$/.test(route.repositoryUrl)) {
+    if (route.repositoryUrl !== undefined && !/^https:\/\/github\.com\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+\/?$/.test(route.repositoryUrl)) {
       throw new Error(`Invalid GitHub repository URL for ${route.label}`);
     }
   }

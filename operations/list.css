@@ -9,13 +9,9 @@
 #inventory p { margin:0 }
 #inventory .sr-only { position:absolute; width:1px; height:1px; padding:0; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap }
 #inventory .inventory-result-heading { display:flex; flex:1; align-items:flex-end; justify-content:space-between; flex-wrap:wrap; gap:12px; min-width:0 }
-#inventory .inventory-actions { display:flex; align-items:center; flex:none; gap:8px }
+#inventory .inventory-actions { display:flex; align-items:center; flex-wrap:wrap; gap:8px; max-width:100% }
 #inventory .inventory-actions .button { display:inline-flex; align-items:center; justify-content:center; box-sizing:border-box; height:40px; min-height:40px; border-radius:8px; font:500 12px var(--sans); white-space:nowrap }
-#inventory .inventory-info-button { color:var(--muted); background:transparent }
-#inventory .inventory-freshness { padding:14px 16px; border-radius:10px; background:rgba(138,199,180,.06); margin-bottom:16px }
-#inventory #updated { color:var(--text); margin-bottom:4px }
-#inventory .inventory-freshness p + p,#inventory .coverage-note { color:var(--muted); font-size:12px }
-#inventory .coverage-note { margin-bottom:20px }
+@media(max-width:600px) { #inventory .inventory-actions #open-backup-selection { min-height:44px } }
 #inventory #evidence-caption:empty { display:none }
 #inventory .button { border:1px solid var(--line); border-radius:10px; background:rgba(138,199,180,.05); color:var(--text); padding:8px 14px }
 #inventory .button:hover { border-color:var(--gold); background:rgba(228,193,120,.08) }
@@ -108,12 +104,6 @@
 #inventory .realm-detail span { margin-left:3px }
 #inventory .realm-actions .open-link { color:#f2d59b; font-size:11px; font-weight:700; white-space:nowrap }
 #inventory .empty { padding:40px 16px; text-align:center; color:var(--muted) }
-#inventory .coverage { display:grid; gap:20px; min-width:0; color:var(--muted); font-size:12px }
-#inventory .coverage-source { min-width:0; padding-top:16px; border-top:1px solid var(--line) }
-#inventory #coverage h3 { margin:0 0 8px; color:var(--text); font:600 14px/1.5 var(--sans) }
-#inventory .coverage-source p { overflow-wrap:anywhere }
-#inventory .coverage-source dl { margin:0; grid-template-columns:130px minmax(0,1fr) }
-#inventory .coverage-source :is(dt,dd) { font-size:12px; padding:7px 0; border:0; text-transform:none }
 #inventory dialog { color:var(--text); background:linear-gradient(135deg,#102b30,#07181e); border:1px solid rgba(228,193,120,.3); border-radius:20px; box-shadow:0 24px 100px #0009; padding:28px; width:min(800px,calc(100vw - 28px)); max-height:88svh; overflow:auto }
 #inventory dialog::backdrop { background:rgba(2,12,17,.75); backdrop-filter:blur(8px) }
 #inventory .dialog-head { display:flex; justify-content:space-between; align-items:start; gap:20px; padding-bottom:20px; border-bottom:1px solid var(--line); margin-bottom:20px }
@@ -135,10 +125,6 @@
 @media(max-width:600px) {
   #inventory .toolbar { align-items:stretch; flex-direction:column; gap:14px }
   #inventory .realm-row__link--detail { font-size:11px }
-  #inventory #inventory-info-dialog { padding:20px }
-  #inventory .coverage-source dl { grid-template-columns:1fr; gap:0 }
-  #inventory .coverage-source dt { padding-bottom:0 }
-  #inventory .coverage-source dd { padding-top:2px; margin-bottom:8px }
   #inventory .alert { align-items:flex-start; font-size:11px; gap:8px; padding:12px }
   #inventory .inventory-realm:not(.realm-row) { grid-template-columns:64px minmax(0,1fr); column-gap:12px; padding:16px 15px 0 12px }
   #inventory .inventory-art { width:64px; height:76px }
@@ -283,7 +269,7 @@
 #inventory .finding-task-actions .button { white-space:normal; text-align:center }
 #inventory [data-task-feedback]:empty { display:none }
 #inventory [data-backup-feedback]:empty { display:none }
-#inventory [data-backup-feedback]:not(:empty) { margin-top:12px; color:var(--gold); white-space:pre-line }
+#inventory [data-backup-feedback]:not(:empty) { margin:0 0 12px; color:var(--gold); white-space:pre-line; overflow-wrap:anywhere }
 #inventory [data-task-feedback]:not(:empty) { margin-top:12px; color:var(--gold) }
 #inventory .backup-summary { display:grid; gap:4px; min-width:0 }
 #inventory table.database-table .backup-summary .backup-date { margin:0 0 0 13px; font-size:10px }
@@ -391,7 +377,6 @@
 }
 
 #inventory .database-purpose { margin:2px 0 0; color:#b6c8c1; font-size:12px; line-height:1.4; overflow-wrap:anywhere }
-#inventory .database-backup-date,#inventory .database-backup-time { display:block; white-space:nowrap }
 #inventory .database-filename { margin-left:0 }
 #inventory .database-record.is-selected { background:rgba(228,193,120,.08); box-shadow:inset 3px 0 var(--gold) }
 #inventory table.database-table { table-layout:auto }
@@ -501,7 +486,7 @@
 #inventory .database-scroll table.database-locked-only { width:380px }
 #inventory .database-label-col { width:180px }
 #inventory .database-purpose-col { width:200px }
-#inventory .database-scroll table.database-table :is(th:has([data-column-key]:is([data-column-key="size"],[data-column-key="component"],[data-column-key="engine"],[data-column-key="type"],[data-column-key="backupOverview"])),td:is([data-field="size"],[data-field="component"],[data-field="engine"],[data-field="type"],[data-field="backupOverview"])) { padding-inline:8px }
+#inventory .database-scroll table.database-table :is(th:has([data-column-key]:is([data-column-key="size"],[data-column-key="component"],[data-column-key="engine"],[data-column-key="type"],[data-column-key="backupOverview"],[data-column-key="backupCount"],[data-column-key="backupStatus"])),td:is([data-field="size"],[data-field="component"],[data-field="engine"],[data-field="type"],[data-field="backupOverview"],[data-field="backupCount"],[data-field="backupStatus"])) { padding-inline:8px }
 #inventory .database-scroll table.database-table th .column-trigger { gap:6px }
 #inventory .database-scroll table.database-table tr :is(th,td) { min-width:0; overflow-wrap:anywhere }
 #inventory .database-scroll table.database-table thead th:first-child,
@@ -517,13 +502,6 @@
   #inventory .database-scroll table.database-table { width:calc(var(--database-table-min) - 146px); min-width:calc(var(--database-table-min) - 146px) }
   #inventory .database-scroll table.database-locked-only { width:234px }
   #inventory .table-wrap.database-scroll { scroll-padding-left:234px }
-}
-
-#inventory .directory-refine-actions { display:flex; align-items:center; gap:12px; flex:none }
-@media(max-width:600px) {
-  #inventory .directory-refine:has(#database-group-controls:not([hidden])) { flex-wrap:wrap }
-  #inventory .directory-refine:has(#database-group-controls:not([hidden])) .directory-search { flex-basis:100% }
-  #inventory .directory-refine-actions { gap:8px }
 }
 
 #inventory .database-copy-bullets { margin:0; padding-left:18px; font-size:12px; line-height:1.7 }
@@ -564,7 +542,6 @@
   #inventory .database-scroll table.database-table .database-record td[data-field=purpose] { padding:8px 0 12px }
   #inventory .database-scroll table.database-table .database-record td[data-field]:not([data-field=purpose]) { border-top:1px solid var(--line) }
   #inventory .database-scroll table.database-table .database-record td[data-field]:not([data-field=purpose])::before { display:block; content:attr(data-label); margin-bottom:4px; font-size:12px; font-weight:500; color:var(--muted) }
-  #inventory .database-scroll .database-backup-date,#inventory .database-scroll .database-backup-time { white-space:normal }
   #inventory .database-scroll .database-heading { flex-direction:row; align-items:flex-start; justify-content:space-between; gap:8px }
   #inventory .database-scroll .database-title { flex:1; min-width:0 }
   #inventory .database-scroll table.database-table .database-record .database-name { font-size:16px; line-height:1.4; overflow-wrap:anywhere }
@@ -575,18 +552,32 @@
   #inventory .database-scroll .database-record.is-selected { background:#18373b }
 }
 
-#inventory .database-backup-overview { display:grid; gap:3px; white-space:normal; overflow-wrap:anywhere }
-#inventory .database-backup-overview strong { font-size:inherit; font-weight:500 }
-#inventory .database-backup-overview .database-backup-date,#inventory .database-backup-overview .database-backup-time { margin:0; color:var(--muted) }
+#inventory .database-scroll table.database-table .database-record td[data-field=backupCount] { text-align:center }
+#inventory .database-scroll table.database-table th:has([data-column-key="backupCount"]) { text-align:center }
+#inventory .database-scroll table.database-table [data-column-key="backupCount"] { justify-content:center }
+#inventory .database-backup-overview { display:grid; gap:7px; white-space:normal; overflow-wrap:anywhere }
+#inventory .database-backup-dates { display:grid; grid-template-columns:minmax(0,1fr) max-content; gap:4px 8px; margin:0; font-size:12px; line-height:1.45 }
+#inventory .database-backup-dates :is(dt,dd) { padding:0; border:0; text-transform:none }
+#inventory .database-backup-dates dt { color:var(--muted) }
+#inventory .database-backup-dates dd { margin:0; color:var(--text); font-weight:600; font-variant-numeric:tabular-nums; text-align:right; white-space:nowrap }
+#inventory .database-backup-schedule { color:var(--muted); font-size:12px; line-height:1.45 }
+#inventory .database-schedule-link { border:0; padding:0; background:none; text-align:left; font:inherit; cursor:pointer; text-decoration:underline; text-underline-offset:3px }
+#inventory .database-schedule-link:hover { color:var(--green) }
+#inventory .database-schedule-link:focus-visible { outline:2px solid var(--green); outline-offset:3px }
+@media(max-width:600px) { #inventory .database-schedule-link { min-height:44px } }
 
 @media(max-width:600px) {
   #inventory .database-scroll .database-group-count { flex-basis:100%; margin-left:0; font-size:12px }
 }
 
-#inventory .database-backup-datetime { white-space:nowrap; color:var(--muted); font-size:12px }
-#inventory .database-backup-datetime .database-backup-date,#inventory .database-backup-datetime .database-backup-time { display:inline }
 @media(max-width:600px) {
   #inventory .database-scroll table.database-table .database-record td[data-field=backupOverview] { grid-column:1 / -1 }
+  #inventory .database-scroll table.database-table .database-record td[data-field=backupOverview]:has(+td[data-field=backupStatus]) { grid-column:1 / 4 }
+  #inventory .database-scroll table.database-table .database-record td[data-field=backupOverview] + td[data-field=backupStatus] { grid-column:4 / -1 }
+}
+@media(max-width:380px) {
+  #inventory .database-scroll table.database-table .database-record td[data-field=backupOverview]:has(+td[data-field=backupStatus]) { grid-column:1 / -1 }
+  #inventory .database-scroll table.database-table .database-record td[data-field=backupStatus] { grid-column:1 / -1 }
 }
 
 #inventory #database-group-controls { display:inline-flex; align-items:center; flex:none; margin-left:4px }
@@ -615,8 +606,6 @@
   #inventory .database-scroll .database-group-heading .database-group-toggle { color:#b8cdc3; align-self:start; font-size:12px }
   #inventory .database-group-toggle { grid-column:2; grid-row:1 }
   #inventory .database-group-link { min-height:44px }
-  #inventory .directory-refine-actions:has(#database-group-controls:not([hidden])) { width:100%; gap:6px }
-  #inventory #database-group-controls { margin-left:auto }
   #inventory #database-group-controls .database-group-link { font-size:12px; min-width:68px }
 }
 
@@ -763,3 +752,103 @@
   #inventory #database-filter-dialog .database-value-actions .button { min-height:44px; padding:4px 6px }
   #inventory #database-filter-conditions summary { min-height:44px; box-sizing:border-box }
 }
+
+#inventory #database-tools { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px 16px; margin:0 0 12px }
+#inventory .database-quick-filters { display:flex; flex-wrap:wrap; gap:6px }
+#inventory .database-quick-filters button { display:inline-flex; align-items:center; gap:6px; min-height:36px; padding:5px 10px; border:1px solid var(--line); border-radius:20px; color:var(--muted); background:transparent; font:inherit }
+#inventory .database-quick-filters button[aria-pressed=true] { color:var(--green); border-color:var(--green); background:#173a36 }
+#inventory .database-quick-filters button span { font-size:11px; opacity:.8 }
+#inventory .database-view-actions { display:flex; align-items:center; gap:12px; margin-left:auto; flex:none }
+#inventory .database-order-label { display:flex; align-items:center; gap:8px; color:var(--muted); font-size:12px }
+#inventory #database-order { appearance:none; -webkit-appearance:none; box-sizing:border-box; min-height:36px; max-width:100%; border:1px solid var(--line); border-radius:8px; color:var(--text); background:#10282d; padding:7px 36px 7px 12px; font:inherit; cursor:pointer; background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%2395aaa9' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"); background-repeat:no-repeat; background-position:right 12px center; background-size:16px }
+@media (forced-colors:active) { #inventory #database-order { appearance:auto; -webkit-appearance:auto; background-image:none } }
+#inventory .database-purpose { display:block }
+#inventory .database-text { min-width:0 }
+#inventory .database-text { width:100% }
+#inventory .database-text summary { display:block; list-style:none; cursor:text }
+#inventory .database-text.is-truncated summary { cursor:pointer }
+#inventory .database-text summary::-webkit-details-marker { display:none }
+#inventory .database-text:not([open]) :is(.database-purpose,.database-remarks) { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden }
+#inventory .database-text-toggle { display:none; color:var(--green); font-size:11px; line-height:1.6 }
+#inventory .database-text.is-truncated .database-text-toggle { display:block }
+#inventory .database-text-less,#inventory .database-text[open] .database-text-more { display:none }
+#inventory .database-text[open] .database-text-less { display:inline }
+#inventory .database-row-owner { margin-top:5px; font-size:11px; color:var(--muted); overflow-wrap:anywhere }
+#inventory .database-row-owner span { display:block; font-size:10px }
+
+#inventory .database-backup-refresh { min-height:44px; font:500 12px/1.5 var(--sans) }
+#inventory .database-backup-feedback { color:var(--muted); font-size:11px; overflow-wrap:anywhere }
+#inventory .database-backup-feedback:empty { display:none }
+@media(max-width:600px) {
+  #inventory .database-quick-filters button,#inventory #database-order { min-height:44px }
+  #inventory .database-text.is-truncated summary { min-height:44px }
+  #inventory .database-text-toggle { min-height:24px; padding-top:3px; font-size:12px }
+}
+
+#inventory .backup-setting { display:flex; align-items:center; flex-wrap:wrap; gap:8px 12px; font-size:13px }
+#inventory select.database-backup-choice {
+  appearance:none;
+  -webkit-appearance:none;
+  box-sizing:border-box;
+  width:10rem;
+  max-width:100%;
+  min-height:28px;
+  padding:1px 20px 1px 5px;
+  border:1px solid var(--line);
+  border-radius:8px;
+  background:transparent url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%2395aaa9' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 6px center / 14px;
+  color-scheme:dark;
+  color:var(--muted);
+  font:500 12px/1.4 var(--sans);
+  cursor:pointer;
+}
+@media (forced-colors:active) {
+  #inventory select.database-backup-choice { appearance:auto; -webkit-appearance:auto; padding-right:5px; background-image:none }
+}
+#inventory select.database-backup-choice[data-saved-preference="back-up"] { color:var(--green) }
+#inventory select.database-backup-choice:hover { border-color:currentColor }
+#inventory select.database-backup-choice[aria-disabled=true] { opacity:.65; cursor:wait }
+#inventory select.database-backup-status[data-display-status] {
+  width:100%;
+  min-height:36px;
+  padding:2px 26px 2px 8px;
+  border-color:#3c5655;
+  background-color:#142e33;
+  background-position:right 8px center;
+  color:var(--text);
+  font-weight:600;
+}
+#inventory select.database-backup-status.is-found[data-display-status] { color:var(--green) }
+#inventory select.database-backup-status.is-old[data-display-status] { color:var(--gold) }
+#inventory select.database-backup-status[data-display-status]:hover { border-color:var(--green); background-color:#1c3b3e }
+#inventory select.database-backup-status:focus-visible { outline:2px solid var(--green); outline-offset:2px }
+#inventory select.database-backup-status option { color:CanvasText; background:Canvas; font-weight:400 }
+#inventory .database-backup-status-actions { display:flex; align-items:center; flex-wrap:wrap; gap:5px }
+#inventory .database-backup-status-actions select.database-backup-status { width:auto; flex:1 1 106px; min-width:106px }
+#inventory .database-backup-status-actions .database-backup-refresh { flex:none; min-height:36px; padding:4px 6px; font-size:11px; white-space:nowrap }
+#inventory .database-backup-status-actions .database-backup-refresh[aria-disabled=true] { opacity:.65; cursor:wait }
+#inventory .database-backup-status-actions .database-backup-feedback:not(:empty) { flex-basis:100%; margin:4px 0 }
+@media (forced-colors:active) {
+  #inventory select.database-backup-status[data-display-status] { padding-inline-end:8px }
+}
+@media(max-width:600px) {
+  #inventory select.database-backup-choice { min-height:44px; min-width:44px }
+  #inventory select.database-backup-status[data-display-status] { min-height:44px }
+  #inventory .database-backup-status-actions .database-backup-refresh { min-height:44px }
+}
+
+#inventory #backup-schedule-dialog { width:min(34rem, calc(100% - 2rem)) }
+#inventory .backup-schedule-settings { display:flex; align-items:center; flex-wrap:wrap; gap:10px }
+#inventory #backup-schedule-form { display:grid; gap:12px; margin-top:12px }
+#inventory #backup-schedule-form p { margin:0 }
+#inventory #backup-schedule-feedback:empty { display:none }
+#inventory #backup-selection-dialog { width:min(35rem, calc(100% - 2rem)) }
+#inventory #backup-selection-form { display:grid; justify-items:start; gap:12px }
+#inventory #backup-selection-description { margin:0 }
+#inventory #backup-selection-options { width:100%; max-height:46svh; overflow:auto; overscroll-behavior:contain }
+#inventory #backup-selection-options:empty { display:none }
+#inventory .backup-selection-row { display:flex; align-items:center; gap:10px; min-height:44px; padding:8px 4px; border-bottom:1px solid var(--line); cursor:pointer }
+#inventory .backup-selection-row input { flex:none; width:18px; height:18px; accent-color:var(--green) }
+#inventory .backup-selection-row span { min-width:0; overflow-wrap:anywhere }
+#inventory .backup-selection-row small { display:block; color:var(--muted) }
+#inventory #backup-selection-submit { min-height:44px }

@@ -20,7 +20,8 @@ describe("Garden of Zo catalogue", () => {
     expect((html.match(/<circle data-minimap-node/g) ?? [])).toHaveLength(expected.length);
     for (const route of expected) {
       const realm = data.realms.find((entry: any) => entry.id === route.label);
-      expect(realm).toMatchObject({ title: route.title, x: route.atlas.x, y: route.atlas.y, repositoryUrl: route.repositoryUrl });
+      expect(realm).toMatchObject({ title: route.title, x: route.atlas.x, y: route.atlas.y });
+      expect(realm.repositoryUrl).toBe(route.repositoryUrl);
       expect(realm.author.name).toBeTruthy();
       expect(realm.href).toBeTruthy();
       expect(realm.displayUrl).toMatch(/^https:\/\//);
@@ -33,7 +34,7 @@ describe("Garden of Zo catalogue", () => {
     expect(html).toContain('Back to home');
   });
 
-  test("both catalogues display confirmed ownership badges", () => {
+  test("both catalogues display ownership badges and Astranium’s confirmed label", () => {
     const catalog = loadCatalogConfigs(publicFile);
     for (const file of [publicFile, privateFile]) {
       const html = renderIndex(loadConfig(file), catalog);
@@ -50,7 +51,18 @@ describe("Garden of Zo catalogue", () => {
       expect(label("gigradar-mailhub")).toBe("GR | MAIL");
       expect(label("zo-relationship-mapper")).toBe("GOZ | APP");
       expect(label("zo-expert")).toBe("GOZ | AGENT");
-      expect(html).not.toContain("Proposed");
+      expect(label("astranium")).toBe("GITHUB | APP");
+      const astranium = data.realms.find((realm: any) => realm.id === "astranium");
+      expect(astranium).toMatchObject({
+        access: "public",
+        displayUrl: "https://public-apps-sayyidkhan.zocomputer.io/astranium/",
+        art: "/assets/garden-realm-astranium.webp",
+        author: { name: "Astranium team" }
+      });
+      expect(astranium).not.toHaveProperty("repositoryUrl");
+      const astraniumRow = html.match(/<article[^>]+data-realm-id="astranium"[\s\S]*?<\/article>/)![0];
+      expect(astraniumRow).toContain('<span class="project-label">GITHUB | APP</span>');
+      expect(astraniumRow).not.toContain("realm-row__link--github");
       expect(data.realms.find((realm: any) => realm.id === "zo-order-tracker").category).toBe("Commerce");
       expect(html).toContain('data-realm-ownership');
       if (file === publicFile) expect(html).toContain('<span class="project-label">STAKEFOLIO | PRODUCT</span>');

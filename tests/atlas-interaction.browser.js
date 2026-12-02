@@ -16,7 +16,11 @@
   check('Selection opens details without moving or zooming', api.state().panel && api.state().x === before.x && api.state().scale === before.scale);
   for (const realm of data.realms) {
     api.select(realm.id);
-    check('Correct destination: ' + realm.title, get('[data-realm-enter]').getAttribute('href') === realm.href && get('[data-realm-source]').href === realm.repositoryUrl);
+    check('Correct destination: ' + realm.title, get('[data-realm-enter]').getAttribute('href') === realm.href);
+    const source = get('[data-realm-source]');
+    check('Correct source link: ' + realm.title, realm.repositoryUrl
+      ? !source.hidden && source.href === realm.repositoryUrl
+      : getComputedStyle(source).display === 'none' && !source.hasAttribute('href'));
   }
   click('[data-panel-close]');
   const pan = api.state();

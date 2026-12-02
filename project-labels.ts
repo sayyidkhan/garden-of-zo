@@ -47,7 +47,7 @@ const groups: [ProjectOwnership["category"], ProjectOwnership["subcategory"], st
   ["GOZ", "APP", ["zo-drive", "zotube", "zo-tube", "zo-moments", "zo-memories", "zo-backlog", "zo-order-tracker"]],
   ["GOZ", "MONITORING", ["zo-usage"]],
   ["GOZ", "WEBSITE", ["openzo"]],
-  ["GITHUB", "APP", ["itachiscrow", "afterimage"]],
+  ["GITHUB", "APP", ["itachiscrow", "afterimage", "astranium", "astranium-review", "stripe-hack"]],
   ["GITHUB", "WEBSITE", ["longtaaborneo"]],
   ["GR", "MAIL", ["gigradar-mailhub", "gr-mailhub"]],
   ["PERSONAL", "APP", []],

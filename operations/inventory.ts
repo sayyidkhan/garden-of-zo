@@ -2,6 +2,8 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { RouterConfig } from "../config";
 import { projectOwnership, ownershipLabel } from "../project-labels";
+import { readBackupPreferences } from "./backup-preferences";
+import { annotateBackupOwners } from "./backup-owners";
 
 const kingdom = "/home/workspace/Start/pal/kingdom-of-pal";
 const ideasBankDatabase = "/home/workspace/Start/pal/pal-projects/idea-backlog/.data/ideas-bank.sqlite3";
@@ -81,7 +83,8 @@ export function databaseRecords(databases: Row[]): Row[] {
     record.backupCopies.push({
       id: copy.id, path: copy.path, bytes: copy.bytes, walBytes: copy.walBytes,
       modifiedAt: copy.modifiedAt, createdBy: backupCreator(copy.path),
-      association: exact ? "Recorded source" : source ? "Same owner and unique database name; recovery not verified" : "Source not confirmed"
+      association: exact ? copy.backupSourceAssociation || "Recorded source" :
+        source ? "Same owner and unique database name; recovery not verified" : "Source not confirmed"
     });
     if (!source) {
       record.bytes += copy.bytes || 0;
@@ -125,7 +128,7 @@ export async function probeHttp(url: string, request = fetch) {
   return response.status;
 }
 
-export async function collectInventory(configs: RouterConfig[], discover = discoverHost): Promise<Snapshot> {
+export async function collectInventory(configs: RouterConfig[], discover = discoverHost, preferences = readBackupPreferences): Promise<Snapshot> {
   const host = await discover();
   const observedAt = new Date().toISOString();
   const services: Row[] = host.services;
@@ -232,7 +235,7 @@ export async function collectInventory(configs: RouterConfig[], discover = disco
     const snapshot = JSON.parse(await readFile(join(import.meta.dir, "automations.local.json"), "utf8"));
     const age = Date.now() - Date.parse(snapshot.observedAt);
     automationCoverage = { status: age > 86400_000 ? "stale snapshot" : "snapshot", observedAt: snapshot.observedAt,
-      note: "Zo Scheduled Tasks is a saved list. Use Update task list in Inventory info to fetch current schedules. Task run history is unavailable; Refresh only reloads Garden’s inventory." };
+      note: "Zo Scheduled Tasks is a saved list. Use Update task list in the Needs attention finding when this list is outdated. Task run history is unavailable; Refresh only reloads Garden’s inventory." };
     for (const entry of snapshot.automations) {
       const id = "automation:" + entry.id;
       workflows.push({ id, name: entry.name, type: "automation", status: entry.active ? "enabled" : "paused",
@@ -302,7 +305,7 @@ export async function collectInventory(configs: RouterConfig[], discover = disco
     }
     if (db.owner) relate(db.owner, db.id, db.ownershipEvidence);
     if (db.path.endsWith("/pal-workflow-youtuberesearch/outputs/youtube-research.sqlite")) relate("workflow:youtube-research", db.id, "workflow store");
-    if (db.backup.lastAt && Date.now() / 1000 - db.backup.lastAt > 86400) db.backup.status = "old snapshot";
+    if (db.backup.lastAt && Date.now() / 1000 - (db.backup.checkedAt || db.backup.lastAt) > (db.backup.checkedAt ? 90000 : 86400)) db.backup.status = "old snapshot";
   }
   for (const db of databases.filter(db => !db.owner)) {
     const name = db.path.startsWith("/root/.codex/") ? "Codex" : db.path.startsWith("/home/.z/workspaces/") ? "Zo temporary workspace" :
@@ -317,7 +320,7 @@ export async function collectInventory(configs: RouterConfig[], discover = disco
     if (source?.owner || source?.systemOwnership) {
       db.owner = source.owner;
       db.systemOwnership = source.systemOwnership;
-      db.ownershipEvidence = "checksum-verified backup of " + source.path;
+      db.ownershipEvidence = (db.backupSourceAssociation || "checksum-verified backup") + " of " + source.path;
       if (db.owner) relate(db.owner, db.id, db.ownershipEvidence);
     }
   }
@@ -355,7 +358,13 @@ export async function collectInventory(configs: RouterConfig[], discover = disco
     reason: "Garden found these database files but has no recorded project owner.",
     nextStep: "Check the file location against the project's configuration, then record its confirmed owner. A missing owner does not mean the database is broken."
   });
-  const unknownBackups = databases.filter(d => ["application", "agent runtime"].includes(d.category) && d.backup.status === "unknown");
+  const backupOwnersComplete = await annotateBackupOwners(databases, issues);
+  const { excluded, included } = await preferences();
+  for (const db of databases) {
+    db.backupExcluded = excluded.has(db.id);
+    db.backupPreference = db.backupExcluded ? "do-not-back-up" : included.has(db.id) ? "back-up" : "not-assigned";
+  }
+  const unknownBackups = databases.filter(d => !d.backupExcluded && ["application", "agent runtime"].includes(d.category) && d.backup.status === "unknown");
   if (unknownBackups.length) issues.push({
     kind: "database-backups",
     severity: "warning", message: unknownBackups.length + " database files have unconfirmed backup status.",
@@ -364,13 +373,13 @@ export async function collectInventory(configs: RouterConfig[], discover = disco
     nextStep: "For each project, check its backup location, latest successful backup and whether a copy can be restored. If backups exist, add their evidence to Garden; if not, arrange backups for data that needs keeping.",
     scopeNote: "This is a count of database files, including supporting runtime files; it is not a count of active apps. Local database copies do not establish protection outside this machine or recovery of attachments, logins and configuration."
   });
-  const oldBackups = databases.filter(d => ["application", "agent runtime"].includes(d.category) && d.backup.status === "old snapshot");
+  const oldBackups = databases.filter(d => !d.backupExcluded && ["application", "agent runtime"].includes(d.category) && d.backup.status === "old snapshot");
   if (oldBackups.length) issues.push({
     kind: "database-backups",
-    severity: "warning", message: oldBackups.length + " database backups are over 24 hours old.",
+    severity: "warning", message: oldBackups.length + " database backup records are over 24 hours old or their daily check is overdue.",
     affected: oldBackups.map(d => d.id),
-    reason: "Saved copies exist, but changes since the last copy are not covered.",
-    nextStep: "Use the app or agent backup procedure where available, then update Garden with its evidence. Only explicitly refresh Garden-created copies using Garden's database backup procedure. Regular automatic backups are not configured by this procedure.",
+    reason: "Each listed database has an older saved copy. Check its latest successful backup run and schedule.",
+    nextStep: "Use Back up now for Garden-managed databases. For app-managed databases, check the owner’s schedule and backup procedure.",
     scopeNote: "Local copies protect against accidental changes; a separate private destination is needed for host-loss recovery."
   });
   try {
@@ -397,7 +406,7 @@ export async function collectInventory(configs: RouterConfig[], discover = disco
   const recordDependencies = dependencies.map(edge => ({ ...edge, to: recordIds.get(edge.to) || edge.to, from: recordIds.get(edge.from) || edge.from }));
   return { observedAt, services, apps, agents, workflows, databases: records,
     dependencies: recordDependencies.filter((edge, i) => edge.from !== edge.to && recordDependencies.findIndex(other => other.from === edge.from && other.to === edge.to) === i), issues,
-    coverage: { databases: host.coverage, automations: automationCoverage,
+    coverage: { databases: host.coverage, automations: automationCoverage, backupOwnersComplete,
       apps: "Listed catalogue apps, matching the public Apps filter. Compatibility aliases and hidden tools are excluded; their managed services remain under Services. Garden itself is represented by zo-platform under Services.",
       services: "Live supervisor configuration and process state. Running does not prove application health.",
       agents: "Kingdom of PAL manifests; permissions and enabled flags are declarations, not runtime enforcement checks.",

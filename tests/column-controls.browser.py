@@ -55,9 +55,18 @@ console.log(JSON.stringify(servers.map(s => "http://127.0.0.1:" + s.port)));
                 }""")
             async def ids():
                 return await page.locator("#rows .database-name").evaluate_all("nodes => nodes.map(n => n.dataset.entity)")
+            async def open_filter_list():
+                await page.locator("[data-columns-open]:visible").click()
+
             async def clear():
-                if await page.locator("[data-columns-reset]:visible").count():
-                    await page.locator("[data-columns-reset]:visible").click()
+                databases = await page.locator("#database-tools").is_visible()
+                if databases:
+                    await open_filter_list()
+                reset = page.locator("[data-columns-reset]:visible")
+                if await reset.count():
+                    await reset.click()
+                elif databases:
+                    await page.keyboard.press("Escape")
 
             await page.goto(private + "/#list?tab=databases")
             await page.wait_for_selector("#rows .database-name", timeout=60000)
@@ -69,7 +78,7 @@ console.log(JSON.stringify(servers.map(s => "http://127.0.0.1:" + s.port)));
             by_id = {row["id"]: row for row in inventory["databases"]}
             initial = await ids()
             assert len(initial) == len(by_id)
-            assert await page.locator("#head th").count() == 7
+            assert await page.locator("#head th").count() == 9
             assert await page.locator('#head [data-column-key="remarks"]').count() == 1
             assert await page.locator('#head [data-column-key="backup"]').count() == 0
             assert await page.locator('#head [data-column-key="purpose"]').count() == 1
@@ -83,21 +92,24 @@ console.log(JSON.stringify(servers.map(s => "http://127.0.0.1:" + s.port)));
                 ("type", ["name", "purpose", "component"]),
                 ("component,type,engine", ["name", "purpose", "component", "engine"]),
                 ("", ["name", "purpose"]),
-                ("backedUpBy,lastBackup,backupCount", ["name", "purpose", "backupOverview"]),
-                ("backupCount,engine,lastBackup", ["name", "purpose", "engine", "backupOverview"]),
+                ("backedUpBy,lastBackup,backupCount", ["name", "purpose", "backupOverview", "backupCount", "backupStatus"]),
+                ("backupCount,engine,lastBackup", ["name", "purpose", "engine", "backupOverview", "backupCount", "backupStatus"]),
             ]:
                 await legacy.goto(private + "/#list?tab=databases&dbLayout=2&dbColumns=" + saved)
                 await legacy.wait_for_selector("#rows .database-name", timeout=60000)
                 assert await legacy.locator("#head [data-column-key]").evaluate_all("nodes => nodes.map(n => n.dataset.columnKey)") == expected_columns
-                assert "dbLayout=6" in legacy.url
+                assert "dbLayout=8" in legacy.url
                 await legacy.reload()
                 await legacy.wait_for_selector("#rows .database-name", timeout=60000)
                 assert await legacy.locator("#head [data-column-key]").evaluate_all("nodes => nodes.map(n => n.dataset.columnKey)") == expected_columns
+            await legacy.goto(private + "/#list?tab=databases&dbLayout=6&dbColumns=remarks,backupOverview,size")
+            await legacy.wait_for_selector("#rows .database-name", timeout=60000)
+            assert await legacy.locator("#head [data-column-key]").evaluate_all("nodes => nodes.map(n => n.dataset.columnKey)") == ["name", "purpose", "remarks", "backupOverview", "backupCount", "backupStatus", "size"]
             await legacy.close()
             checks.append("Old column layouts adopt recommended order while preserving visibility, including no optional columns")
             async def saved_columns(keys):
                 state = dict(parse_qsl(urlsplit(page.url).fragment.partition("?")[2], keep_blank_values=True))
-                state.update(dbColumns=",".join(keys), dbLayout="6")
+                state.update(dbColumns=",".join(keys), dbLayout="8")
                 await page.goto(private + "/#list?" + urlencode(state))
                 await page.wait_for_selector("#rows .database-name", timeout=60000)
 
@@ -119,7 +131,12 @@ console.log(JSON.stringify(servers.map(s => "http://127.0.0.1:" + s.port)));
                 assert await page.locator('[data-database-row="' + row["id"] + '"] [data-field="component"]').inner_text() == expected_usage
             assert await page.locator('#head [data-column-key="wal"]').count() == 0
             assert await page.locator('#rows [data-field="size"] .database-wal-size').count() > 0
+            assert "More filters" in await page.locator("[data-columns-open]:visible").inner_text()
             await page.locator("[data-columns-open]:visible").click()
+            visible_fields = await page.locator("#head [data-column-key]").evaluate_all("nodes => nodes.map(n => n.dataset.columnKey)")
+            extra_fields = await page.locator("#column-menu [data-field]").evaluate_all("nodes => nodes.map(n => n.dataset.field)")
+            assert set(visible_fields).intersection(extra_fields) <= {"backupStatus"}
+            assert {"owner", "category", "subcategory", "backupStatus"}.issubset(extra_fields)
             assert await page.locator('#column-menu [data-field="verification"], #column-menu [data-field="nextStep"], #column-menu [data-field="backup"], #column-menu [data-field="type"]').count() == 0
             await page.keyboard.press("Escape")
             for width in [390, 1440]:
@@ -207,7 +224,7 @@ console.log(JSON.stringify(servers.map(s => "http://127.0.0.1:" + s.port)));
                 path_copy_bounds = await record.locator("[data-copy-path]").bounding_box()
                 assert abs(row_copy_bounds["y"] - path_copy_bounds["y"]) < 1
                 assert path_copy_bounds["x"] >= row_copy_bounds["x"] + row_copy_bounds["width"]
-                backup_bounds = await record.locator("[data-backup-details]").bounding_box()
+                backup_bounds = await record.locator(".database-actions [data-backup-details]").bounding_box()
                 assert abs(backup_bounds["y"] - path_copy_bounds["y"]) < 1
                 assert backup_bounds["x"] >= path_copy_bounds["x"] + path_copy_bounds["width"]
                 cell_bounds = await record.locator("td").first.bounding_box()
@@ -267,7 +284,9 @@ console.log(JSON.stringify(servers.map(s => "http://127.0.0.1:" + s.port)));
                 matching = await ids()
                 assert len(matching) == expected
                 assert await page.locator("#rows .database-owner").evaluate_all("nodes => nodes.every(n => n.textContent.toLowerCase().includes('orin'))")
-                assert "orin" in (await page.locator('[data-column-remove="owner"]').inner_text()).lower()
+                await open_filter_list()
+                assert "orin" in (await page.locator('#column-menu [data-column-remove="owner"]').inner_text()).lower()
+                await page.keyboard.press("Escape")
                 await page.reload()
                 await page.wait_for_selector("#rows .database-name", timeout=60000)
                 assert set(await ids()) == set(matching)
@@ -352,7 +371,7 @@ console.log(JSON.stringify(servers.map(s => "http://127.0.0.1:" + s.port)));
             await show_columns([])
             checks.append("Table preserves source/copy paths, creator/association/date evidence, unknown limits, copy actions and clipboard fallback")
             await open_column("backupCount")
-            assert await page.locator("#column-menu-title").inner_text() == "Backup count"
+            assert await page.locator("#column-menu-title").inner_text() == "Backup copies"
             await page.keyboard.press("Escape")
             counts = sorted(set(len(row.get("backupCopies", [])) for row in by_id.values()))
             assert 0 in counts and max(counts) > 1
@@ -376,19 +395,26 @@ console.log(JSON.stringify(servers.map(s => "http://127.0.0.1:" + s.port)));
                 for group in groups:
                     actual = [len(by_id[id].get("backupCopies", [])) for id in group]
                     assert actual == sorted(actual, reverse=direction == "desc")
-                assert "Backup count" in await page.locator("[data-columns-summary]").inner_text()
+                await open_filter_list()
+                assert "Backup copies" in await page.locator("#column-menu .column-menu__summary").inner_text()
+                await page.keyboard.press("Escape")
             await clear()
             await page.set_viewport_size({"width": 390, "height": 700})
             await choose_only("backupCount", "0 copies")
-            await choose_only("category", "PAL")
+            def category(row):
+                return (row.get("ownership") or row.get("systemOwnership") or {}).get("category", "Ownership pending")
+            zero_copy_category = category(unknown)
+            await choose_only("category", zero_copy_category)
             assert await ids()
-            assert all(not by_id[id].get("backupCopies") and by_id[id]["ownership"]["category"] == "PAL" for id in await ids())
-            assert "Backup count: 0 copies" in await page.locator("[data-columns-summary]").inner_text()
+            assert all(not by_id[id].get("backupCopies") and category(by_id[id]) == zero_copy_category for id in await ids())
+            await open_filter_list()
+            assert "Backup copies: 0 copies" in await page.locator("#column-menu .column-menu__summary").inner_text()
+            await page.keyboard.press("Escape")
             assert await page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
             await clear()
             await page.set_viewport_size({"width": 1440, "height": 1000})
             assert await page.locator("#head th").count() == 3
-            checks.append("Backup count filters include zero, persist on reload, intersect with ownership, sort numerically and open from backup header or mobile chooser")
+            checks.append("Backup copies filters include zero, persist on reload, intersect with ownership, sort numerically and open from backup header or mobile chooser")
             for direction in ["desc", "asc"]:
                 await open_column("size")
                 await page.locator(f'#column-menu [data-sort="{direction}"]').click()
@@ -466,18 +492,17 @@ console.log(JSON.stringify(servers.map(s => "http://127.0.0.1:" + s.port)));
             for width in [320, 390, 768, 1440]:
                 await page.set_viewport_size({"width": width, "height": 844})
                 await page.locator("[data-columns-open]:visible").wait_for()
-                search_box, launcher_box, columns_box = await page.evaluate("""() => [
+                search_box, launcher_box, columns_box, view_box = await page.evaluate("""() => [
                     document.querySelector('#search'),
                     [...document.querySelectorAll('[data-columns-open]')].find(e => e.checkVisibility()),
-                    document.querySelector('#database-groups-toggle')
+                    document.querySelector('#database-groups-toggle'),
+                    document.querySelector('#database-order')
                 ].map(e => e.getBoundingClientRect().toJSON())""")
-                assert abs(columns_box["y"] - launcher_box["y"]) < 2
-                assert columns_box["x"] >= launcher_box["x"] + launcher_box["width"]
+                assert abs(columns_box["y"] + columns_box["height"] / 2 - view_box["y"] - view_box["height"] / 2) < 2
+                assert columns_box["x"] >= view_box["x"] + view_box["width"]
                 assert columns_box["x"] + columns_box["width"] <= width
-                if width <= 600:
-                    assert launcher_box["y"] >= search_box["y"] + search_box["height"]
-                else:
-                    assert abs(search_box["y"] + search_box["height"] - launcher_box["y"] - launcher_box["height"]) < 2
+                assert launcher_box["x"] >= search_box["x"] + search_box["width"]
+                assert abs(search_box["y"] + search_box["height"] - launcher_box["y"] - launcher_box["height"]) < 2
                 await page.locator("[data-columns-open]:visible").click()
                 if width == 1440:
                     fields = page.locator("#column-menu [data-field]")
@@ -507,6 +532,7 @@ console.log(JSON.stringify(servers.map(s => "http://127.0.0.1:" + s.port)));
             checks.append("Sort choices stay pending until applied; Cancel preserves rows and saved state")
 
             await page.set_viewport_size({"width": 1440, "height": 1000})
+            await page.locator('#head [data-column-key="size"]').evaluate("e => e.scrollIntoView({block: 'start', inline: 'nearest', behavior: 'instant'})")
             await open_column("size")
             bounds = await page.locator("#column-menu").bounding_box()
             anchor = await page.locator('#head [data-column-key="size"]').bounding_box()
@@ -533,7 +559,9 @@ console.log(JSON.stringify(servers.map(s => "http://127.0.0.1:" + s.port)));
             assert await page.locator("[data-columns-open]:visible").count() == 1
             assert not await page.locator("[data-columns-toolbar] [data-column-key]").count()
             await page.locator("[data-columns-open]").click()
-            assert await page.locator("#column-menu [data-field]").count() == 13
+            assert await page.locator("#column-menu [data-field]").count() == 15
+            assert await page.locator('#column-menu [data-field="backupStatus"]').count() == 1
+            assert await page.locator('#column-menu [data-field="backupSchedule"]').count() == 1
             assert await page.locator('#column-menu [data-field="backedUpBy"]').count() == 1
             assert await page.locator("#column-menu").evaluate("e => e.matches(':modal')")
             await page.screenshot(path=str(root / "_scratch/filter-fields-mobile.png"))
@@ -546,12 +574,14 @@ console.log(JSON.stringify(servers.map(s => "http://127.0.0.1:" + s.port)));
             await page.screenshot(path=str(root / "_scratch/filter-category-mobile.png"))
             await page.locator("#column-menu [data-apply]").click()
             assert len(await ids()) == expected
-            chip = page.locator('[data-column-remove="category"]')
-            assert "PAL" in await chip.inner_text()
             assert await page.locator("[data-columns-open]").evaluate("e => e === document.activeElement")
+            await open_filter_list()
+            chip = page.locator('#column-menu [data-column-remove="category"]')
+            assert "PAL" in await chip.inner_text()
             await page.reload()
-            await page.wait_for_selector('[data-column-remove="category"]')
-            await page.locator('[data-column-remove="category"]').click()
+            await page.wait_for_selector("#rows .database-name")
+            await open_filter_list()
+            await chip.click()
             assert len(await ids()) == len(initial)
             await open_column("category")
             await page.locator('#column-menu input[type="search"]').fill("PAL")

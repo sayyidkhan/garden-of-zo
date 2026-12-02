@@ -386,7 +386,7 @@ test("backup copies inherit verified source owners while host stores stay outsid
   expect(snapshot.issues.find(issue => issue.message.includes("need an owner mapping"))?.affected).toEqual([rows[9].id]);
 });
 
-test("discovery links backup ownership only when its source snapshot checksum verifies", () => {
+test("discovery distinguishes verified backup evidence from historical source association", () => {
   const script = `
 import importlib.util, tempfile, sqlite3, sys, json
 from pathlib import Path
@@ -403,16 +403,38 @@ with tempfile.TemporaryDirectory() as temp:
     database_backups.BACKUPS = root / "backups"
     copy = database_backups.BACKUPS / "stamp" / "copy.db"
     entry = database_backups.backup_database(source, copy)
+    backup_root, key, filename = database_backups.garden_snapshot_location(source)
+    older = backup_root / "20261118T113141.775688Z" / key / filename
+    database_backups.backup_database(source, older)
+    unrelated = backup_root / "20261118T113141.775688Z" / key / "other.db"
+    database_backups.backup_database(source, unrelated)
+    former_source = root / "former-location" / source.name
+    _, former_key, former_filename = database_backups.garden_snapshot_location(former_source)
+    moved_copy = backup_root / "20261118T113141.775688Z" / former_key / former_filename
+    database_backups.backup_database(source, moved_copy)
+    module.MOVED_GARDEN_SOURCES = {source: former_source}
     module.EVIDENCE = root / "evidence.json"
     module.EVIDENCE.write_text(json.dumps({str(source): entry}))
     module.ROOT = root
     module.SCAN_ROOTS = [root]
     rows, coverage = module.database_inventory([])
     assert next(row for row in rows if row["path"] == str(copy))["backupSource"] == str(source)
+    history = next(row for row in rows if row["path"] == str(older))
+    assert history["backupSource"] == str(source)
+    assert history["backupSourceAssociation"].endswith("copy not reverified")
+    moved = next(row for row in rows if row["path"] == str(moved_copy))
+    assert moved["backupSource"] == str(source)
+    assert moved["backupSourceAssociation"] == "Garden snapshot folder matches former source path; copy not reverified"
+    assert "backupSource" not in next(row for row in rows if row["path"] == str(unrelated))
     with copy.open("ab") as stream:
         stream.write(b"changed")
     rows, coverage = module.database_inventory([])
     assert "backupSource" not in next(row for row in rows if row["path"] == str(copy))
+    assert next(row for row in rows if row["path"] == str(source))["backup"]["status"] == "unknown"
+    assert next(row for row in rows if row["path"] == str(moved_copy))["backupSource"] == str(source)
+    source.unlink()
+    rows, coverage = module.database_inventory([])
+    assert "backupSource" not in next(row for row in rows if row["path"] == str(moved_copy))
 `;
   const result = Bun.spawnSync(["python3", "-c", script], { cwd: import.meta.dir });
   expect(result.stderr.toString()).toBe("");

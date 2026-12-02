@@ -26,8 +26,9 @@ body:has(.column-menu[open]) { overflow:hidden }
 .column-menu button:disabled { opacity:.45; cursor:default }
 .column-menu__heading button { min-width:44px; flex:none; font-size:24px; padding:0 8px }
 .column-menu__fields { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; overflow:auto; overscroll-behavior:contain; min-height:0 }
-.column-menu__fields button { display:flex; align-items:center; justify-content:space-between; gap:16px; text-align:left; padding:12px 14px }
-.column-menu__fields button>span:first-child { min-width:0 }
+.column-menu .column-menu__summary { grid-column:1/-1; margin:0 0 4px }
+.column-menu__fields>button { display:flex; align-items:center; justify-content:space-between; gap:16px; text-align:left; padding:12px 14px }
+.column-menu__fields>button>span:first-child { min-width:0 }
 .column-menu__fields strong { display:block; font-size:15px }
 .column-menu__fields small { display:block; margin-top:4px; font-size:13px; color:#b9ccc4; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:100% }
 .column-menu__sort { display:grid; grid-template-columns:1fr 1fr; gap:8px; flex:none; padding-bottom:12px; border-bottom:1px solid #537c7266 }
@@ -73,17 +74,17 @@ body:has(.column-menu[open]) { overflow:hidden }
 #list-view .directory-refine .directory-search { flex:1; min-width:0; margin:0 }
 .directory-refine .column-toolbar { flex:none; margin:0 }
 .directory-refine .column-launcher { min-height:44px; white-space:nowrap }
-.column-menu__fields button { min-height:76px; background:transparent }
-.column-menu__fields button[data-filtered="true"] { border-color:#8ed9bd; background:#183d38 }
-.column-menu__fields button>span:last-child { font-size:22px; color:#8ed9bd }
+.column-menu__fields>button { min-height:76px; background:transparent }
+.column-menu__fields>button[data-filtered="true"] { border-color:#8ed9bd; background:#183d38 }
+.column-menu__fields>button>span:last-child { font-size:22px; color:#8ed9bd }
 .column-menu__value:has(input:checked) { background:#173a36 }
 @media(max-width:600px) {
   .directory-refine { align-items:flex-end; gap:8px }
   .directory-refine .column-launcher { padding:10px; font-size:13px; gap:6px }
   .directory-refine .column-launcher>span:first-child { display:none }
   .column-menu__fields { grid-template-columns:1fr; gap:4px }
-  .column-menu__fields button { min-height:56px; padding:8px 12px }
-  .column-menu__fields button>span:first-child { display:flex; align-items:center; justify-content:space-between; gap:12px; flex:1 }
+  .column-menu__fields>button { min-height:56px; padding:8px 12px }
+  .column-menu__fields>button>span:first-child { display:flex; align-items:center; justify-content:space-between; gap:12px; flex:1 }
   .column-menu__fields strong { font-size:14px; flex:none }
   .column-menu__fields small { margin:0; max-width:130px; text-align:right; font-size:12px }
 }

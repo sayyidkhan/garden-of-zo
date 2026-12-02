@@ -4,6 +4,11 @@
     "handle": "@sayyidkhan",
     "profileUrl": "https://github.com/sayyidkhan"
   },
+  "astranium-team": {
+    "name": "Astranium team",
+    "handle": "Hack the Halls",
+    "profileUrl": "https://public-apps-sayyidkhan.zocomputer.io/astranium/"
+  },
   "pocketbase": {
     "name": "PocketBase",
     "handle": "@pocketbase",

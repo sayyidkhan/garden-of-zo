@@ -10,12 +10,16 @@ import xmlrpc.client
 from pathlib import Path
 from urllib.parse import quote
 
-from database_backups import EVIDENCE, ORIN, native_backup, native_backup_root, verified_evidence
+from database_backups import EVIDENCE, ORIN, garden_snapshot_location, native_backup, native_backup_root, verified_evidence
 
 ROOT = Path("/home/workspace")
 SUPERVISOR = Path("/etc/zo/supervisord-user.conf")
 SKIP = {"Trash", ".Trash", ".git", "node_modules", ".venv", "venv", "__pycache__", ".cache", "cache", "caches", ".npm", ".bun"}
 SCAN_ROOTS = [ROOT, Path("/root/.openclaw"), Path("/root/.hermes"), Path("/root/.codex"), Path("/home/.z")]
+MOVED_GARDEN_SOURCES = {
+    ROOT / "Start/garden-of-zo/zo-order-tracker/zorder-data/zorder.sqlite": ROOT / "Data/zorder/zorder.sqlite",
+    ROOT / "hackathon/itachiscrow/.zo-data/usage.sqlite": ROOT / "Github/itachiscrow/.zo-data/usage.sqlite",
+}
 issues = []
 
 
@@ -149,7 +153,10 @@ def database_inventory(services):
     if not isinstance(evidence, dict):
         evidence = {}
     backup_sources = {}
+    garden_sources = {}
     for db in databases:
+        if db["category"] == "backup":
+            continue
         if db["path"] in ["/root/.hermes/profiles/runa/state.db", "/root/.hermes/profiles/runa/projects.db"]:
             candidates = sorted(glob.glob("/root/.hermes/backups/runa/20??????T??????Z/" + db["name"]))
             if candidates:
@@ -159,7 +166,13 @@ def database_inventory(services):
                     db["backup"] = {"status": "snapshot found", "lastAt": latest.stat().st_mtime,
                                     "path": str(latest), "verification": "checksum manifest present; restore not tested by oversight"}
         source = Path(db["path"])
-        if native_backup_root(source) is not None:
+        garden_sources.setdefault(garden_snapshot_location(source), []).append((source, source))
+        former_source = MOVED_GARDEN_SOURCES.get(source)
+        if former_source is not None:
+            garden_sources.setdefault(garden_snapshot_location(former_source), []).append((source, former_source))
+        native_root = native_backup_root(source)
+        if native_root is not None:
+            db["nativeBackupOwner"] = native_root.name.capitalize()
             native = native_backup(source)
             verified = {"status": "snapshot found", **native} if native else None
         else:
@@ -168,8 +181,19 @@ def database_inventory(services):
             db["backup"] = verified
             backup_sources[verified["path"]] = db["path"]
     for db in databases:
-        if db["category"] == "backup" and db["path"] in backup_sources:
+        if db["category"] != "backup":
+            continue
+        if db["path"] in backup_sources:
             db["backupSource"] = backup_sources[db["path"]]
+            continue
+        path = Path(db["path"])
+        if re.fullmatch(r"20\d{6}T\d{6}(?:\.\d{6})?Z", path.parent.parent.name):
+            candidates = garden_sources.get((path.parent.parent.parent, path.parent.name, path.name), [])
+            if len(candidates) == 1:
+                source, original = candidates[0]
+                db["backupSource"] = str(source)
+                matched = "source path" if source == original else "former source path"
+                db["backupSourceAssociation"] = f"Garden snapshot folder matches {matched}; copy not reverified"
     return databases, {"roots": [str(p) for p in SCAN_ROOTS], "complete": complete and not errors,
                        "excludedDirectories": sorted(SKIP), "unreadablePaths": len(errors)}
 

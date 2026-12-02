@@ -251,6 +251,21 @@
       },
       "entryPath": "/"
     },
+    "astranium": {
+      "title": "Astranium",
+      "description": "Design a custom terrarium in 3D, find plants suited to your space and explore kits from local makers.",
+      "category": "Commerce",
+      "kind": "app",
+      "icon": "compass",
+      "authorId": "astranium-team",
+      "entryPath": "/",
+      "atlas": {
+        "x": 2400,
+        "y": 370,
+        "art": "astranium",
+        "scale": 0.9
+      }
+    },
     "orin-websocket-bridge": {
       "title": "Orin WebSocket Bridge",
       "description": "Hidden authenticated WebSocket transport for the private Orin dashboard.",

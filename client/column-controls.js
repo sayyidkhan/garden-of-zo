@@ -85,13 +85,32 @@ export function createColumnControls({ rows, onChange }) {
     const direction = state().sort?.key === column.key ? state().sort.direction : null;
     return selection + (direction ? " · " + (column.date ? direction === "asc" ? "Oldest first" : "Newest first" : column.numeric ? direction === "asc" ? "Smallest first" : "Largest first" : direction === "asc" ? "A to Z" : "Z to A") : "");
   }
+  function renderSummary(container) {
+    const active = columns.filter(column => Object.hasOwn(state().filters, column.key));
+    container.hidden = !active.length && !state().sort;
+    container.innerHTML = active.map(column => {
+      const values = state().filters[column.key];
+      const label = column.label + ": " + (values.length ? values.map(value => labelOf(column, value)).join(", ") : "None");
+      return '<button type="button" class="column-chip" data-column-remove="' + escape(column.key) + '" aria-label="Remove filter ' + escape(label) + '"><span>' + escape(label) + '</span><span aria-hidden="true">×</span></button>';
+    }).join("") + (state().sort ? '<button type="button" class="column-chip" data-column-remove="$sort" aria-label="Remove sorting"><span>' + escape(columns.find(column => column.key === state().sort.key).label) + (state().sort.direction === "asc" ? ' ↑' : ' ↓') + '</span><span aria-hidden="true">×</span></button>' : '') + '<button type="button" data-columns-reset>Clear filters &amp; sorting</button>';
+  }
   function openFields(button) {
     close();
     trigger = button;
     activeColumn = null;
-    menu.innerHTML = '<div class="column-menu__heading"><div><h2 id="column-menu-title">Filter &amp; sort</h2><p>Choose a field. Combine filters to narrow your results.</p></div><button type="button" data-close aria-label="Close filters">×</button></div><div class="column-menu__fields">' +
-      columns.map(column => '<button type="button" data-field="' + escape(column.key) + '" data-filtered="' + Object.hasOwn(state().filters, column.key) + '"><span><strong>' + escape(column.label) + '</strong><small>' + escape(fieldSummary(column)) + '</small></span><span aria-hidden="true">›</span></button>').join("") + '</div>';
+    const fields = button.filterKeys ? columns.filter(column => button.filterKeys.includes(column.key)) : columns;
+    const title = button.dataset.columnsLabel || "Filter & sort";
+    menu.innerHTML = '<div class="column-menu__heading"><div><h2 id="column-menu-title">' + escape(title) + '</h2><p>' + (button.filterKeys ? 'Fields outside the table. Use column headers for the others.' : 'Choose a field. Combine filters to narrow your results.') + '</p></div><button type="button" data-close aria-label="Close filters">×</button></div><div class="column-menu__fields">' +
+      fields.map(column => '<button type="button" data-field="' + escape(column.key) + '" data-filtered="' + Object.hasOwn(state().filters, column.key) + '"><span><strong>' + escape(column.label) + '</strong><small>' + escape(fieldSummary(column)) + '</small></span><span aria-hidden="true">›</span></button>').join("") + '</div>';
     menu.querySelector("[data-close]").onclick = () => close(true);
+    if (button.hasAttribute("data-summary-in-menu")) {
+      const summary = document.createElement("div");
+      summary.className = "column-summary column-menu__summary";
+      summary.setAttribute("role", "group");
+      summary.setAttribute("aria-label", "Active filters and sorting");
+      renderSummary(summary);
+      menu.querySelector(".column-menu__fields").prepend(summary);
+    }
     menu.querySelectorAll("[data-field]").forEach(field => { field.onclick = () => open({ dataset: { columnKey: field.dataset.field }, launcher: button }); });
     button.setAttribute("aria-expanded", "true");
     menu.showModal();
@@ -108,7 +127,7 @@ export function createColumnControls({ rows, onChange }) {
     let draftSort = current.sort;
     const originalSort = JSON.stringify(current.sort);
     const candidates = filterColumnRows(rows(), columns, current, column.key);
-    const counts = new Map();
+    const counts = new Map((column.options || []).map(value => [value, 0]));
     for (const row of candidates) {
       for (const value of new Set(valuesOf(column, row))) counts.set(value, (counts.get(value) || 0) + 1);
     }
@@ -248,13 +267,18 @@ export function createColumnControls({ rows, onChange }) {
     serialize() { return state().sort || Object.keys(state().filters).length ? JSON.stringify(state()) : ""; },
     get state() { return state(); },
     clearSort() { state().sort = null; },
-    filter(data) { return filterColumnRows(data, columns, state()); },
+    filter(data, except) { return filterColumnRows(data, columns, state(), except); },
     sort(data) { return sortColumnRows(data, columns, state()); },
-    render(container, headers = false, keys) {
+    render(container, headers = false, keys, launcher = {}) {
       const current = state();
       if (!headers) {
-        const count = Object.keys(current.filters).length + Number(Boolean(current.sort));
-        container.innerHTML = '<button type="button" class="column-trigger column-launcher" data-columns-open aria-haspopup="dialog" aria-controls="column-menu" aria-expanded="false"><span aria-hidden="true">☷</span><span>Filter &amp; sort</span>' + (count ? '<span class="column-launcher__count">' + count + '</span>' : '') + '</button>';
+        const fields = launcher.fields ? columns.filter(column => launcher.fields.includes(column.key)) : columns;
+        const count = fields.filter(column => Object.hasOwn(current.filters, column.key)).length + Number(fields.some(column => column.key === current.sort?.key));
+        const label = launcher.label || "Filter & sort";
+        container.innerHTML = '<button type="button" class="column-trigger column-launcher" data-columns-open data-columns-label="' + escape(label) + '" aria-haspopup="dialog" aria-controls="column-menu" aria-expanded="false"><span aria-hidden="true">☷</span><span>' + escape(label) + '</span>' + (count ? '<span class="column-launcher__count">' + count + '</span>' : '') + '</button>';
+        const button = container.querySelector("[data-columns-open]");
+        if (launcher.fields) button.filterKeys = fields.map(column => column.key);
+        button.toggleAttribute("data-summary-in-menu", Boolean(launcher.summaryInMenu));
         return;
       }
       const buttons = (keys ? keys.map(key => columns.find(column => column.key === key)).filter(Boolean) : columns).map(column => {
@@ -266,14 +290,6 @@ export function createColumnControls({ rows, onChange }) {
       }).join("");
       container.innerHTML = headers ? "<tr>" + buttons + "</tr>" : buttons;
     },
-    summary(container) {
-      const active = columns.filter(column => Object.hasOwn(state().filters, column.key));
-      container.hidden = !active.length && !state().sort;
-      container.innerHTML = active.map(column => {
-        const values = state().filters[column.key];
-        const label = column.label + ": " + (values.length ? values.map(value => labelOf(column, value)).join(", ") : "None");
-        return '<button type="button" class="column-chip" data-column-remove="' + escape(column.key) + '" aria-label="Remove filter ' + escape(label) + '"><span>' + escape(label) + '</span><span aria-hidden="true">×</span></button>';
-      }).join("") + (state().sort ? '<button type="button" class="column-chip" data-column-remove="$sort" aria-label="Remove sorting"><span>' + escape(columns.find(column => column.key === state().sort.key).label) + (state().sort.direction === "asc" ? ' ↑' : ' ↓') + '</span><span aria-hidden="true">×</span></button>' : '') + '<button type="button" data-columns-reset>Clear filters &amp; sorting</button>';
-    }
+    summary: renderSummary
   };
 }

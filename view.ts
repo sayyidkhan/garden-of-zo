@@ -120,9 +120,9 @@ export function renderIndex(current: RouterConfig, catalog: RouterConfig[]): str
         <a class="realm-row__link realm-row__link--enter" href="${escapeHtml(href)}" aria-label="${action}: ${escapeHtml(route.title)}">
           <span>${action}</span><span aria-hidden="true">&nearr;</span>
         </a>
-        <a class="realm-row__link realm-row__link--github" href="${escapeHtml(route.repositoryUrl)}" target="_blank" rel="noreferrer" aria-label="View ${escapeHtml(route.title)} on GitHub">
+        ${route.repositoryUrl ? `<a class="realm-row__link realm-row__link--github" href="${escapeHtml(route.repositoryUrl)}" target="_blank" rel="noreferrer" aria-label="View ${escapeHtml(route.title)} on GitHub">
           <span>View GitHub</span><span aria-hidden="true">&nearr;</span>
-        </a>
+        </a>` : ""}
       </div>
     </article>`;
   }).join("");
@@ -407,8 +407,9 @@ export function renderIndex(current: RouterConfig, catalog: RouterConfig[]): str
     .realm-panel__actions { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 9px; margin-top: 18px; }
     .realm-panel__actions a { display: inline-flex; align-items: center; justify-content: center; min-height: 43px; border: 1px solid rgba(228,193,120,.3); border-radius: 11px; color: #d9e5de; font-size: 11px; font-weight: 800; letter-spacing: .02em; text-decoration: none; transition: transform .2s, background .2s, border-color .2s; }
     .realm-panel__actions a:first-child { padding: 0 15px; border-color: #fff0bd; background: linear-gradient(135deg, #fff0bd, #dfb966); color: #102228; box-shadow: 0 8px 20px rgba(228,193,120,.22); }
-    .realm-panel__actions a:last-child { width: 43px; color: #c7d8d0; background: rgba(8,32,38,.7); font-size: 0; }
-    .realm-panel__actions a:last-child::before { content: "↗"; font-size: 16px; }
+    .realm-panel__actions [data-realm-source] { width: 43px; color: #c7d8d0; background: rgba(8,32,38,.7); font-size: 0; }
+    .realm-panel__actions [data-realm-source][hidden] { display: none; }
+    .realm-panel__actions [data-realm-source]::before { content: "↗"; font-size: 16px; }
     .realm-panel__actions a:hover { transform: translateY(-2px); border-color: var(--gold); background: #1b4648; }
     .realm-panel__actions a:first-child:hover { background: #fff5d3; }
     .realm-panel__footer { display: flex; align-items: center; justify-content: space-between; margin-top: 13px; }
@@ -793,7 +794,7 @@ export function renderIndex(current: RouterConfig, catalog: RouterConfig[]): str
             <p data-realm-description></p>
             <a class="realm-panel__url" data-realm-url></a>
             <div class="realm-panel__byline"><span>Keeper</span><a data-realm-author target="_blank" rel="noreferrer"></a></div>
-            <div class="realm-panel__actions"><a data-realm-enter>Enter realm <span aria-hidden="true">↗</span></a><a data-realm-source target="_blank" rel="noreferrer" aria-label="View source on GitHub">GitHub ↗</a></div>
+            <div class="realm-panel__actions"><a data-realm-enter>Enter realm <span aria-hidden="true">↗</span></a><a data-realm-source hidden target="_blank" rel="noreferrer" aria-label="View source on GitHub">GitHub ↗</a></div>
             <div class="realm-panel__footer"><button type="button" class="realm-panel__locate" data-realm-locate>Locate on map</button><a data-realm-oversight>View in List · Owner access</a></div>
           </div>
         </aside>

@@ -124,35 +124,21 @@ async def main():
             for width in [320, 390, 768, 1024, 1440]:
                 await page.set_viewport_size({"width": width, "height": 900})
                 assert await page.locator("#refresh").evaluate("e => !!e.closest('.directory-results')")
-                assert not await page.locator("#updated").is_visible()
+                assert await page.locator("#inventory-info, #inventory-info-dialog, #updated").count() == 0
                 assert await page.locator(".inventory-status").count() == 0
-                trigger = page.get_by_role("button", name="Inventory info", exact=True)
-                await trigger.click()
-                info = page.get_by_role("dialog", name="Sources & coverage", exact=True)
-                assert await info.is_visible()
-                assert await info.locator("#updated").is_visible()
-                assert await info.locator(".coverage-source").count() == 7
-                assert "Folders checked" in await info.inner_text()
-                assert "without changing your tasks, services or database contents" in await info.inner_text()
-                assert await info.get_by_role("button", name="Update task list", exact=True).count() == 1
-                assert await info.evaluate("e => e.scrollWidth <= e.clientWidth")
+                assert await page.locator("#refresh").is_visible()
                 assert await page.evaluate("document.documentElement.scrollWidth <= innerWidth")
-                await page.keyboard.press("Escape")
-                assert not await info.is_visible()
-                assert await trigger.evaluate("e => e === document.activeElement")
-                if width == 1440:
-                    await trigger.press("Enter")
-                    await info.get_by_role("button", name="Close inventory info").click()
-                    assert not await info.is_visible()
             await page.set_viewport_size({"width": 1440, "height": 1000})
-            checks.append("Header Refresh and Inventory info fit desktop/tablet/mobile; source dialog preserves timestamps, readable evidence and keyboard focus")
+            checks.append("Header Refresh fits desktop/tablet/mobile without the removed Inventory info button and source dialog")
             checks.append("One private List with direct destination links")
             stakefolio = page.locator("#rows .inventory-realm").filter(has=page.locator("[data-entity='app:stakefolio']"))
             assert await stakefolio.locator(".project-label").inner_text() == "STAKEFOLIO | GOVERNANCE"
             mapper = page.locator("#rows .inventory-realm").filter(has=page.locator("[data-entity='app:zo-relationship-mapper']"))
             assert await mapper.locator(".project-label").inner_text() == "GOZ | APP"
-            assert "Proposed" not in await page.locator("#rows").inner_text()
-            checks.append("Private app labels display confirmed ownership and roles")
+            astranium = page.locator("#rows .inventory-realm").filter(has=page.locator("[data-entity='app:astranium']"))
+            assert await astranium.locator(".project-label").inner_text() == "GITHUB | APP"
+            assert await astranium.locator(".realm-row__link--github").count() == 0
+            checks.append("Private app labels show confirmed ownership for Stakefolio, Relationship Mapper and Astranium")
             for section in ["agents", "services", "workflows", "databases", "issues", "apps"]:
                 await page.locator("#tabs [data-tab='" + section + "']").click()
                 assert await page.locator("#rows tr").count() > 0
@@ -248,8 +234,8 @@ async def main():
                 await page.set_viewport_size({"width": width, "height": 900})
                 await page.locator("[data-database-group-toggle]").first.wait_for()
                 total = await page.locator(".database-record").count()
-                assert await page.locator(".directory-refine-actions #database-group-controls").count() == 1
-                boxes = await page.locator(".directory-refine-actions").evaluate("e => [...e.children].filter(n => !n.hidden).map(n => n.getBoundingClientRect().toJSON())")
+                assert await page.locator(".database-view-actions #database-group-controls").count() == 1
+                boxes = await page.locator(".database-view-actions").evaluate("e => [...e.children].filter(n => !n.hidden).map(n => n.getBoundingClientRect().toJSON())")
                 assert max(b["top"] for b in boxes) < min(b["bottom"] for b in boxes)
                 assert max(b["right"] for b in boxes) <= width
                 caption = await page.locator("#caption").inner_text()
@@ -324,7 +310,6 @@ async def main():
             checks.append("Database size sorts numerically in both directions")
             owned = next(row for row in inventory["databases"] if row["category"] == "application" and row.get("owner"))
             await page.goto(private + "/#list?tab=databases&filter=category%3Aapplication&owner=" + owned["owner"] + "&sort=size_asc")
-            await page.wait_for_selector('[data-column-remove="owner"]:visible')
             await page.wait_for_selector("#rows .database-name", timeout=60000)
             expected = {row["id"] for row in inventory["databases"] if row["category"] == "application" and row.get("owner") == owned["owner"]}
             visible_ids = await page.locator("#rows .database-name").evaluate_all("nodes => nodes.map(node => node.dataset.entity)")
@@ -333,6 +318,7 @@ async def main():
             await page.wait_for_selector("#rows .database-name", timeout=60000)
             visible_ids = await page.locator("#rows .database-name").evaluate_all("nodes => nodes.map(node => node.dataset.entity)")
             assert set(visible_ids) == expected
+            await page.locator("[data-columns-open]:visible").click()
             assert await page.locator('[data-column-remove="component"]:visible').count() == 1
             assert await page.locator('[data-column-remove="owner"]:visible').count() == 1
             assert not await page.locator(".directory-options:visible").count()
@@ -468,7 +454,8 @@ async def main():
                 await check_label_legend()
                 checks.append("Public List legend uses the same definitions and responsive dialog")
                 assert await page.locator("[data-list-card] .project-label").count() == await page.locator("[data-list-card]").count()
-                assert "Proposed" not in await page.locator("#list-view").inner_text()
+                astranium = page.locator("#list-view [data-realm-id='astranium']")
+                assert await astranium.locator(".project-label").inner_text() == "GITHUB | APP"
                 assert await page.locator("#inventory").count() == 0
                 assert not any("/operations/" in url for url in requested)
                 for path in ["/operations", "/operations/client.js", "/operations/api/inventory"]:
@@ -524,6 +511,8 @@ async def main():
                         await column_choice("category", category_value)
                         await column_choice("subcategory", role_value)
                         assert await page.locator("#rows tr:not(:has(.empty))").count() > 0
+                        if tab == "databases":
+                            await page.locator("[data-columns-open]:visible").click()
                         await page.locator("[data-columns-reset]:visible").click()
                 checks.append(("Private" if is_private else "Public") + " lower filter area preserves labels, URLs, reload, Atlas and mobile layouts")
             layout_signatures = {}
@@ -541,7 +530,7 @@ async def main():
                 assert await cards.count() == 1
                 assert "Batam 100" in await cards.first.inner_text()
                 count = page.locator("#caption" if is_private else ".directory-count").first
-                assert "1 of 17 records" in await count.inner_text()
+                assert f"1 of {len(catalogue_apps)} records" in await count.inner_text()
                 await page.reload()
                 await page.wait_for_selector("#rows .entity" if is_private else "[data-list-card]:visible")
                 assert await search.input_value() == "batam"

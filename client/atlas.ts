@@ -3,7 +3,7 @@ import { Viewport, Decelerate } from 'pixi-viewport';
 import { AtlasGlide, AtlasWheel } from './camera-motion';
 import { AtlasConnection } from './atlas-connections';
 
-type Realm = { id: string; index: number; title: string; description: string; category: string; ownershipCategory: string; ownershipRole: string; ownershipLabel: string; kind: string; access: string; accessLabel: string; href: string; displayUrl: string; oversightUrl: string; repositoryUrl: string; author: { name: string; profileUrl: string }; x: number; y: number; scale: number; art: string };
+type Realm = { id: string; index: number; title: string; description: string; category: string; ownershipCategory: string; ownershipRole: string; ownershipLabel: string; kind: string; access: string; accessLabel: string; href: string; displayUrl: string; oversightUrl: string; repositoryUrl?: string; author: { name: string; profileUrl: string }; x: number; y: number; scale: number; art: string };
 type MapData = { width: number; height: number; realms: Realm[]; links: { from: string; to: string; path: string }[] };
 const data: MapData = JSON.parse(document.querySelector('#atlas-data')!.textContent!);
 const get = <T extends HTMLElement = HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
@@ -75,7 +75,10 @@ const select = (realm: Realm | undefined, showPanel = true) => {
   get<HTMLAnchorElement>('[data-realm-enter]').href = realm.href;
   const url = get<HTMLAnchorElement>('[data-realm-url]');
   url.textContent = realm.displayUrl; url.href = realm.href; url.title = `Open ${realm.displayUrl}`;
-  get<HTMLAnchorElement>('[data-realm-source]').href = realm.repositoryUrl;
+  const source = get<HTMLAnchorElement>('[data-realm-source]');
+  source.hidden = !realm.repositoryUrl;
+  if (realm.repositoryUrl) source.href = realm.repositoryUrl;
+  else source.removeAttribute('href');
   get<HTMLAnchorElement>('[data-realm-oversight]').href = realm.oversightUrl;
   get<HTMLImageElement>('[data-realm-art]').src = realm.art;
   panel.dataset.access = realm.access;

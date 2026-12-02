@@ -1,5 +1,13 @@
 import { readFileSync } from "node:fs";
 
+const databaseQuickFilters = [
+  ["", "All"],
+  ["verified", "Backed up"],
+  ["outdated", "Outdated"],
+  ["review", "Needs review"],
+  ["excluded", "Do not back up"],
+];
+
 export function renderInventorySearch() {
   return `<div class="directory-search"><label for="search">Search</label><div class="directory-search__input"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg><input id="search" type="search" placeholder="Search your garden…" autocomplete="off"></div></div>`;
 }
@@ -18,24 +26,45 @@ export function renderInventory(cards = "") {
     <div id="summary" hidden></div>
     <nav class="directory-tabs tabs" id="tabs" aria-label="Inventory sections"></nav>
     <div class="directory-results">
-      <div class="inventory-result-heading"><div><h3 class="directory-title" id="section-title">Apps</h3><p class="directory-count" id="caption" aria-live="polite"></p></div><div class="inventory-actions"><span class="badge" id="inventory-stale" role="status" hidden>Older data</span><button class="button inventory-info-button" id="inventory-info" aria-haspopup="dialog" aria-controls="inventory-info-dialog">Inventory info</button><button class="button" id="refresh">Refresh</button></div></div>
+      <div class="inventory-result-heading"><div><h3 class="directory-title" id="section-title">Apps</h3><p class="directory-count" id="caption" aria-live="polite"></p></div><div class="inventory-actions"><span class="badge" id="inventory-stale" role="status" hidden>Older data</span><button class="button" id="refresh">Refresh</button><button class="button" type="button" id="open-backup-selection" data-update-backups aria-haspopup="dialog" aria-controls="backup-selection-dialog" hidden>Back up missing or outdated</button><button class="button" type="button" id="open-backup-schedule" hidden>Backup schedule</button></div></div>
       <div class="directory-options" hidden>${renderInventoryFilters()}</div>
     </div>
+    <p data-backup-feedback role="status" aria-live="polite"></p>
     <div class="directory-refine">${renderInventorySearch()}
-    <div class="directory-refine-actions"><div class="column-toolbar" data-columns-toolbar aria-label="Sort and filter record fields"></div><div id="database-group-controls" aria-label="Database groups" hidden><button type="button" class="database-group-link" id="database-groups-toggle" data-database-groups-action="collapse">Collapse all</button></div></div></div>
+    <div class="column-toolbar" data-columns-toolbar aria-label="Sort and filter record fields"></div></div>
+    <div id="database-tools" hidden>
+      <div class="database-quick-filters" role="group" aria-label="Quick database filters">${databaseQuickFilters.map(([key, label]) =>
+        `<button type="button" data-db-quick="${key}" aria-pressed="${!key}">${label} <span></span></button>`).join("")}</div>
+      <div class="database-view-actions"><label class="database-order-label"><span>View</span><select id="database-order" aria-label="Database grouping"><option value="grouped">Group by owner</option><option value="all">Across projects</option></select></label><div id="database-group-controls" aria-label="Database groups" hidden><button type="button" class="database-group-link" id="database-groups-toggle" data-database-groups-action="collapse">Collapse all</button></div></div>
+    </div>
     <div class="column-summary" data-columns-summary hidden role="status"></div>
     <div class="table-wrap"><table aria-label="Inventory records"><thead id="head"></thead><tbody id="rows"></tbody></table></div>
     <div id="notice" class="alert" hidden role="status"></div>
     <p data-task-feedback role="status" aria-live="polite"></p>
     <p id="evidence-caption"></p>
-    <dialog id="inventory-info-dialog" aria-labelledby="inventory-info-title">
-      <div class="dialog-head"><div><p class="inventory-label">About this inventory</p><h2 id="inventory-info-title">Sources & coverage</h2></div><button class="button" id="close-inventory-info" aria-label="Close inventory info">Close</button></div>
-      <div class="inventory-freshness"><p id="updated" aria-live="polite">Loading your inventory…</p><p>Updates every minute while Home or List is open. Refresh checks again now.</p></div>
-      <p class="coverage-note">Garden reads these sources without changing your tasks, services or database contents. Each source has its own limits; a running process does not confirm application health.</p>
-      <div id="coverage" class="coverage">Waiting for inventory.</div>
-    </dialog>
     <p id="copy-feedback" class="copy-feedback" role="status" aria-live="polite"></p>
-    <p data-backup-feedback role="status" aria-live="polite"></p>
+    <dialog id="backup-schedule-dialog" aria-labelledby="backup-schedule-title">
+      <div class="dialog-head"><h2 id="backup-schedule-title">Garden backup schedule</h2><button type="button" class="button" id="close-backup-schedule">Close</button></div>
+      <form id="backup-schedule-form">
+        <p id="backup-schedule-description">Garden checks its eligible databases daily and saves a verified local copy when data changes.</p>
+        <div class="backup-schedule-settings">
+          <label><input id="backup-schedule-enabled" type="checkbox"> Daily backups</label>
+          <label for="backup-schedule-time">Time (SGT)</label><input id="backup-schedule-time" type="time" required>
+          <button class="button" type="submit">Save schedule</button>
+        </div>
+        <p id="backup-schedule-status" role="status"></p>
+        <ul id="backup-schedule-failures" hidden></ul>
+        <p id="backup-schedule-feedback" role="status"></p>
+      </form>
+    </dialog>
+    <dialog id="backup-selection-dialog" aria-labelledby="backup-selection-title" aria-describedby="backup-selection-description">
+      <div class="dialog-head"><h2 id="backup-selection-title">Back up missing or outdated</h2><button type="button" class="button" id="close-backup-selection">Cancel</button></div>
+      <form id="backup-selection-form">
+        <p id="backup-selection-description"></p>
+        <div id="backup-selection-options" role="group" aria-label="Databases available to back up"></div>
+        <button class="button" type="submit" id="backup-selection-submit" disabled>Back up selected</button>
+      </form>
+    </dialog>
     <dialog id="backup-dialog" aria-labelledby="backup-title"><div class="dialog-head"><h2 id="backup-title">Backup details</h2><button type="button" class="button" id="close-backup">Close</button></div><div id="backup-body"></div></dialog>
     <dialog id="database-view-dialog" aria-labelledby="database-view-title">
       <div class="dialog-head"><div><h2 id="database-view-title">Database records</h2><p class="inventory-label">Read-only</p><dl id="database-view-context" aria-label="Database ownership"></dl></div><button type="button" class="button database-toolbar-icon" id="close-database-view" aria-label="Close database viewer" title="Close database viewer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
