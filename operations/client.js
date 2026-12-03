@@ -16,8 +16,9 @@ function catalogueCard(row, realm) {
   return '<tr><td colspan="4" class="realm-cell">' + card.outerHTML + '</td></tr>';
 }
 
-const sections = { apps: "Apps", agents: "Agents", services: "Services", workflows: "Workflows", databases: "Databases", issues: "Needs attention" };
+const sections = { apps: "Apps", agents: "Agents", services: "Services", workflows: "Workflows", databases: "Databases", fileBackups: "File backups", issues: "Needs attention" };
 const glyphs = {
+  fileBackups: '<path d="M3 7h18v14H3zM2 3h20v4H2zM9 11h6"/>',
   apps: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',
   agents: '<path d="m12 3 3 6 6 3-6 3-3 6-3-6-6-3 6-3Z"/>',
   services: '<rect x="3" y="3" width="18" height="7" rx="2"/><rect x="3" y="14" width="18" height="7" rx="2"/><path d="M7 6h2M7 17h2"/>',
@@ -34,6 +35,7 @@ let databaseOrder = "grouped";
 const databaseQuickButtons = [...root.querySelectorAll("[data-db-quick]")];
 const collator = new Intl.Collator("en", { numeric: true, sensitivity: "base" });
 const sortChoices = {
+  fileBackups: [["name_asc", "Name A–Z"], ["status", "Status"]],
   apps: [["name_asc", "Name A–Z"], ["name_desc", "Name Z–A"], ["access", "Access"], ["status", "Process state"]],
   agents: [["name_asc", "Name A–Z"], ["name_desc", "Name Z–A"], ["status", "Process state"], ["runtime", "Runtime"]],
   services: [["name_asc", "Name A–Z"], ["name_desc", "Name Z–A"], ["status", "Process state"], ["mapping", "Mapping"]],
@@ -120,15 +122,15 @@ const backupStatus = row => {
   if (state === "snapshot found" && row.backup?.verification?.startsWith("SHA-256 checked")) return { key: "verified", label: "Verified", tone: "is-found" };
   return { key: "not-verified", label: reviewCopyStatuses["not-verified"], tone: "" };
 };
-const databaseStatusOptions = ["Backed up", "Outdated", "Not assigned", "Do not back up"];
+const databaseStatusOptions = ["Backed up", "Outdated", "Not assigned", "Exclude from backups"];
 const databaseQuickFilters = {
   verified: ["Backed up"],
   outdated: ["Outdated"],
   review: ["Not assigned", "Needs review"],
-  excluded: ["Do not back up"],
+  excluded: ["Exclude from backups"],
 };
 function databaseStatusLabel(row) {
-  if (row.backupExcluded) return "Do not back up";
+  if (row.backupExcluded) return "Exclude from backups";
   const copy = backupStatus(row);
   if (copy.key === "verified") return "Backed up";
   if (copy.key === "outdated") return "Outdated";
@@ -176,7 +178,7 @@ function databaseBackupOverview(row) {
   const timestamp = new Date(typeof lastAt === "number" ? lastAt * 1000 : lastAt);
   const date = lastAt && Number.isFinite(timestamp.getTime()) ? shortBackupDate.format(timestamp) : "";
   const schedule = !row.backupExcluded || row.nativeBackupOwner ? databaseScheduleLabel(row) : "";
-  if (!date && !schedule) return "—";
+  if (!date && !schedule && !row.cloudBackup) return "—";
   return '<div class="database-backup-overview">' +
     (date ? '<dl class="database-backup-dates"><dt>Copy saved</dt><dd><time datetime="' +
       timestamp.toISOString() + '" title="' + escape(when(lastAt) + ' SGT') + '">' +
@@ -184,12 +186,32 @@ function databaseBackupOverview(row) {
     (schedule ? row.canScheduleBackup
       ? '<button type="button" class="database-backup-schedule database-schedule-link" data-owner-backup-schedule="' + escape(row.id) +
         '" aria-label="Schedule backup for ' + escape(displayName(row)) + '">' + escape(schedule) + '</button>'
-      : '<span class="database-backup-schedule">' + escape(schedule) + '</span>' : '') + '</div>';
+      : '<span class="database-backup-schedule">' + escape(schedule) + '</span>' : '') +
+    (tableKeys.databases.includes("backupCount") ? '' : backupLocationTag(row)) + '</div>';
+}
+function databaseCopyCounts(row) {
+  const local = (row.backupCopies || []).length;
+  if (!row.cloudBackup || row.backupOnly) return '<strong title="Local copies recorded in Garden">' + local + '</strong>';
+  const cloud = row.cloudBackup.copies?.length || 0;
+  return '<button type="button" class="database-copy-counts" data-backup-details="' + escape(row.id) +
+    '" aria-label="View local and cloud copies for ' + escape(displayName(row)) + '" title="View local and cloud copies"><span class="database-copy-destinations">' +
+    '<span><small>Local</small><strong data-local-copy-count>' + local + '</strong></span>' +
+    '<span><small>Cloud</small><strong data-cloud-copy-count>' + cloud + '</strong></span></span>' +
+    backupLocationTag(row) + '</button>';
+}
+function backupLocationTag(row) {
+  if (!row.cloudBackup || row.backupOnly) return "";
+  const local = row.backup?.path && ["snapshot found", "old snapshot"].includes(row.backup?.status);
+  const both = local && row.cloudBackup.matched;
+  const label = both ? "Local + Cloud" : local ? "Local only" : row.cloudBackup.available ? "Cloud only" : "No verified backup";
+  const detail = both ? "Local copy matches the checksum-verified Drive copy. Last checked " + when(row.cloudBackup.verifiedAt) + " SGT." :
+    row.cloudBackup.error || (local ? "Drive copy is pending, unavailable or needs verification." : row.cloudBackup.available ? "A verified Drive copy is recorded; no verified local copy is available." : "No verified local copy is recorded.");
+  return '<span class="backup-location-tag' + (both ? ' complete' : '') + '" title="' + escape(detail) + '">' + label + '</span>';
 }
 function databaseStatusBadge(row) {
   return '<span class="backup-evidence ' + backupStatus(row).tone + '">' + databaseStatusLabel(row) + '</span>';
 }
-const backupPreferenceLabels = { "back-up": "Back up", "do-not-back-up": "Do not back up", "not-assigned": "Use default" };
+const backupPreferenceLabels = { "back-up": "Include in backups", "do-not-back-up": "Exclude from backups", "not-assigned": "Use default" };
 const databaseBackupPreference = row => row.backupOnly ? "not-assigned" :
   row.backupPreference || (row.backupExcluded ? "do-not-back-up" : "not-assigned");
 const databaseBackupPreferenceLabel = row => databaseBackupPreference(row) === "not-assigned" ? "Not assigned" : backupPreferenceLabels[databaseBackupPreference(row)];
@@ -253,11 +275,14 @@ const databaseNextStep = row => !(row.backupCopies || []).length
   ? "Check where this database is backed up and record the location and latest successful backup."
   : row.backupOnly ? "Confirm which database these copies belong to before relying on them for recovery."
   : row.backup?.status === "old snapshot" ? "Check for a newer backup and confirm the saved copy can be restored."
+  : row.cloudBackup?.matched ? "Confirm the saved database copy can be restored, including any required attachments and configuration."
   : "Confirm the saved copy can be restored and whether a separate off-host copy exists.";
 function databaseCopyDetails(row) {
   const copies = row.backupCopies || [];
   return copies.length ? '<ol class="database-copy-list">' + copies.map((copy, i) =>
-    '<li><strong>Copy ' + (i + 1) + '</strong> · ' + bytes((copy.bytes || 0) + (copy.walBytes || 0)) +
+    '<li><div class="database-copy-heading"><strong>Copy ' + (i + 1) + ' · ' + bytes((copy.bytes || 0) + (copy.walBytes || 0)) + '</strong>' +
+    (copy.deletion?.available ? '<button type="button" class="button backup-delete-button" data-delete-backup-copy="' + escape(copy.id) + '" data-delete-copy-source="' + escape(row.id) + '" aria-label="Delete copy ' + (i + 1) + '" aria-haspopup="dialog" aria-controls="backup-copy-delete-dialog">Delete copy</button>' :
+      copy.deletion ? '<span class="backup-copy-protected" title="' + escape(copy.deletion.reason || "Protected copy") + '">Protected copy</span>' : '') + '</div>' +
     '<p>Created by: ' + escape(copy.createdBy || "Not confirmed") + '</p>' +
     backupPath(copy.path, 'backup ' + (i + 1)) +
     '<p>' + escape(copy.association || "Association not confirmed") + '</p>' +
@@ -268,6 +293,11 @@ function backupDetailsButton(row) {
   return '<button type="button" class="copy-row backup-copies-icon" data-backup-details="' + escape(row.id) + '" aria-haspopup="dialog" aria-controls="backup-dialog" aria-label="View backup details for ' + escape(displayName(row)) + '" data-tooltip="View backup details"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8h18V3H3zM5 8v13h14V8M10 12h4"/></svg><span class="copy-row-label">View backup details</span></button>';
 }
 let backupReturnId;
+let deletingBackupCopy = false;
+let copyDeletePreview;
+let copyDeleteRequest = 0;
+let copyDeleteReturnId;
+const copyDeleteMessages = new Map();
 function openBackupDetails(id) {
   const row = snapshot?.databases.find(item => item.id === id);
   if (!row) return;
@@ -275,9 +305,81 @@ function openBackupDetails(id) {
 
   renderBackupDetails(row);
   $("#backup-dialog").showModal();
+  $("#backup-dialog").scrollTop = 0;
   backupUpdateControls();
 
 }
+async function openCopyDeletion(databaseId, copyId) {
+  if (deletingBackupCopy || updatingBackups || savingBackupPreference) return;
+  const row = snapshot?.databases.find(item => item.id === databaseId);
+  const copy = row?.backupCopies?.find(item => item.id === copyId);
+  if (!copy?.deletion?.available) return;
+  const request = ++copyDeleteRequest;
+  copyDeletePreview = undefined;
+  copyDeleteReturnId = copyId;
+  $("#backup-copy-delete-context").textContent = "";
+  $("#backup-copy-delete-path").textContent = copy.path;
+  $("#backup-copy-delete-warning").textContent = "";
+  $("#backup-copy-delete-feedback").textContent = "Checking this copy…";
+  $("#backup-copy-delete-submit").disabled = true;
+  $("#backup-copy-delete-dialog").showModal();
+  try {
+    const query = new URLSearchParams({ database: databaseId, copy: copyId });
+    const response = await fetch("/operations/api/backups/delete?" + query, { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(35000) });
+    const result = await response.json();
+    if (request !== copyDeleteRequest || !$("#backup-copy-delete-dialog").open) return;
+    if (!response.ok) throw new Error(result.error || "This copy could not be checked.");
+    copyDeletePreview = { databaseId, copyId, token: result.token };
+    $("#backup-copy-delete-context").innerHTML = [["Database", result.sourceName], ["Saved copy", result.modifiedAt ? when(result.modifiedAt) + " SGT" : "Date not recorded"], ["Size", bytes(result.bytes)]].map(([label, value]) => '<div><dt>' + escape(label) + '</dt><dd>' + escape(value) + '</dd></div>').join("");
+    $("#backup-copy-delete-path").textContent = result.path;
+    $("#backup-copy-delete-warning").textContent = result.remainingCopies === 0
+      ? "This is the last recorded copy. Deleting it leaves no recorded backup until another is created."
+      : result.remainingCopies + (result.remainingCopies === 1 ? " other recorded copy will remain." : " other recorded copies will remain.");
+    $("#backup-copy-delete-feedback").textContent = "";
+    $("#backup-copy-delete-submit").disabled = false;
+  } catch (error) {
+    if (request === copyDeleteRequest) $("#backup-copy-delete-feedback").textContent = error.message;
+  }
+}
+$("#backup-copy-delete-cancel").addEventListener("click", () => $("#backup-copy-delete-dialog").close());
+$("#backup-copy-delete-dialog").addEventListener("cancel", event => { if (deletingBackupCopy) event.preventDefault(); });
+$("#backup-copy-delete-dialog").addEventListener("close", () => {
+  ++copyDeleteRequest;
+  copyDeletePreview = undefined;
+  const button = [...root.querySelectorAll("[data-delete-backup-copy]")].find(item => item.dataset.deleteBackupCopy === copyDeleteReturnId);
+  (button || $("#close-backup"))?.focus({ preventScroll: true });
+});
+$("#backup-copy-delete-form").addEventListener("submit", async event => {
+  event.preventDefault();
+  if (!copyDeletePreview || deletingBackupCopy || updatingBackups) return;
+  const selected = copyDeletePreview;
+  copyDeletePreview = undefined;
+  deletingBackupCopy = true;
+  const submit = $("#backup-copy-delete-submit");
+  submit.disabled = true;
+  submit.textContent = "Deleting…";
+  $("#backup-copy-delete-cancel").disabled = true;
+  $("#backup-copy-delete-feedback").textContent = "Deleting this saved copy…";
+  backupUpdateControls();
+  try {
+    const response = await fetch("/operations/api/backups/delete", { method: "POST", headers: { Accept: "application/json", "Content-Type": "application/json", "X-Garden-Action": "delete-backup-copy" }, body: JSON.stringify(selected), signal: AbortSignal.timeout(35000) });
+    const result = await response.json();
+    if (!response.ok || !result.deleted) throw new Error(result.error || "The deletion could not be confirmed. Refresh Garden.");
+    copyDeleteMessages.set(selected.databaseId, result.warning || "Backup copy deleted.");
+    $("#backup-copy-delete-dialog").close();
+  } catch (error) { $("#backup-copy-delete-feedback").textContent = error.message; }
+  finally {
+    while (busy) await new Promise(resolve => setTimeout(resolve, 100));
+    await refresh(true);
+    const row = snapshot?.databases.find(item => item.id === selected.databaseId);
+    if (row && $("#backup-dialog").open) renderBackupDetails(row);
+    deletingBackupCopy = false;
+    submit.textContent = "Delete copy";
+    $("#backup-copy-delete-cancel").disabled = false;
+    backupUpdateControls();
+    if (!$("#backup-copy-delete-dialog").open) $("#close-backup").focus({ preventScroll: true });
+  }
+});
 const canGardenBackUp = row => !row.backupOnly && !row.backupExcluded &&
   row.backupSchedule?.source !== "unavailable" && row.engine === "SQLite" &&
   (row.nativeBackupOwner ? row.nativeBackupAvailable : ["application", "agent runtime"].includes(row.category));
@@ -291,27 +393,38 @@ function databaseBackupStatusCell(row) {
 }
 function renderBackupDetails(row) {
   const settingFocused = document.activeElement?.dataset.backupPreference === row.id;
-  const backupAction = canGardenBackUp(row)
-    ? '<div class="backup-section">' + databaseBackupButton(row) + '</div>'
-    : "";
   const schedule = databaseScheduleLabel(row);
-  const latest = row.backup?.lastAt ? 'Last recorded copy: ' + when(row.backup.lastAt) + ' SGT' : '';
-  const checked = row.backup?.checkedAt ? 'Last verified check: ' + when(row.backup.checkedAt) + ' SGT' : '';
   const ownerNext = row.canScheduleBackup && row.gardenBackupSchedule?.configured ? row.gardenBackupSchedule.nextAt : row.backupSchedule?.nextAt;
-  const summary = [latest, checked, schedule, databaseScheduleRun(row), ownerNext ? 'Next backup: ' + when(ownerNext) + ' SGT' : ''].filter(Boolean);
+  const facts = [
+    ["Last recorded copy", row.backup?.lastAt ? when(row.backup.lastAt) + " SGT" : "No copy recorded"],
+    ["Schedule", schedule || "No schedule reported"]
+  ];
+  const evidence = [
+    "Observed: " + when(snapshot.observedAt) + " SGT",
+    row.backup?.checkedAt ? "Last verified check: " + when(row.backup.checkedAt) + " SGT" : "",
+    databaseScheduleRun(row),
+    ownerNext ? "Next backup: " + when(ownerNext) + " SGT" : ""
+  ].filter(Boolean);
+  const setting = databaseBackupPreferenceControl(row);
+  const actions = (canGardenBackUp(row) ? databaseBackupButton(row) : "") +
+    (row.canScheduleBackup ? '<button type="button" class="button" data-owner-backup-schedule="' + escape(row.id) + '">Backup schedule</button>' : '');
   $("#backup-title").textContent = displayName(row) + " — Backups";
-  $("#backup-body").innerHTML = '<div class="backup-overview">' + databaseSummary(row) + '<span>Observed: ' + escape(when(snapshot.observedAt)) + ' SGT</span></div>' +
-    '<p class="backup-explanation">' + escape(row.backupOnly ? "Original source unconfirmed" : row.backup?.verification || "Not verified") + '</p>' +
-    (row.backupExcluded && row.backupSchedule?.source !== "garden" ? '<p class="backup-note">Garden skips this database.</p>' : '') +
-    summary.map(line => '<p class="backup-note">' + escape(line) + '</p>').join('') +
-    databaseBackupPreferenceControl(row) +
-    (row.canScheduleBackup ? '<button type="button" class="button" data-owner-backup-schedule="' + escape(row.id) + '">Backup schedule</button>' : '') +
-    backupAction + databaseBackupFeedback(row) +
+  $("#backup-body").innerHTML = '<div class="backup-overview">' + databaseSummary(row) + '</div>' +
+    backupLocationTag(row) + '<dl class="backup-facts">' + facts.map(([label, value]) => '<div><dt>' + escape(label) + '</dt><dd>' + escape(value) + '</dd></div>').join('') + '</dl>' +
+    (setting || actions ? '<section class="backup-controls">' + setting + '<div class="backup-control-actions">' + actions + '</div>' +
+      (row.backupExcluded ? '<p class="backup-note">Garden skips this database.</p>' : '') +
+      databaseBackupFeedback(row) + '</section>' : '') +
+    '<p class="backup-copy-delete-feedback" role="status">' + escape(copyDeleteMessages.get(row.id) || '') + '</p>' +
+    '<details class="backup-verification"><summary>Verification details</summary>' +
+      '<p class="backup-explanation">' + escape(row.backupOnly ? "Original source unconfirmed" : row.backup?.verification || "Not verified") + '</p>' +
+      evidence.map(line => '<p class="backup-note">' + escape(line) + '</p>').join('') + '</details>' +
     '<section class="backup-section"><h3>Saved copies</h3>' + databaseCopyDetails(row) + '</section>' +
     (hideMissingCopyStatus(row) ? '' : '<section class="backup-next"><h3>What to check</h3><p>' + escape(databaseNextStep(row)) + '</p></section>') +
-    '<p class="backup-limits">Local copies do not establish off-host protection or full application recovery.</p>';
+    (row.cloudBackup?.copies?.length ? '<section class="backup-section"><h3>Cloud copies · ' + row.cloudBackup.copies.length + '</h3><p class="backup-note">Private Google Drive</p><ul class="cloud-copy-list">' + row.cloudBackup.copies.map(copy => '<li><a href="https://drive.google.com/file/d/' + encodeURIComponent(copy.id) + '/view" target="_blank" rel="noopener noreferrer">' + escape(copy.name) + '</a> · ' + bytes(copy.bytes) + '</li>').join('') + '</ul></section>' : '') +
+    '<p class="backup-limits">Database copies do not include attachments, logins or full application recovery.</p>';
   if (settingFocused) $("#backup-body [data-backup-preference]")?.focus({ preventScroll: true });
 }
+
 function databaseViewerButton(row) {
   const available = row.viewer?.available === true;
   const reason = row.viewer?.reason || "Database viewing is unavailable.";
@@ -608,7 +721,7 @@ function databaseRow(row) {
         : key === "purpose" ? databaseText(row, "purpose", databasePurpose(row))
         : key === "remarks" ? databaseText(row, "remarks", row.remarks)
         : key === "backupOverview" ? databaseBackupOverview(row)
-        : key === "backupCount" ? '<strong title="Copies recorded in Garden">' + (row.backupCopies || []).length + '</strong>'
+        : key === "backupCount" ? databaseCopyCounts(row)
         : key === "backupStatus" ? databaseBackupStatusCell(row)
         : escape(row[key] || "Not confirmed");
       const layout = '--mobile-order:' + index + ';--mobile-span:3';
@@ -684,6 +797,11 @@ function databaseContext(row) {
     ...(!row.backupOnly && row.backup?.verification ? ["Verification: " + row.backup.verification] : []),
     "Backup copies: " + copies.length
   ];
+  if (row.cloudBackup) {
+    lines.push("Cloud redundancy: " + (row.cloudBackup.matched ? "Local + Cloud" : "Cloud copy needs confirmation"));
+    lines.push("Drive copies: " + (row.cloudBackup.copies?.length || 0));
+    if (row.cloudBackup.verifiedAt) lines.push("Cloud verified: " + when(row.cloudBackup.verifiedAt) + " SGT");
+  }
   copies.forEach((copy, i) => {
     lines.push("Backup " + (i + 1) + ": " + copy.path);
     lines.push("  Created by: " + (copy.createdBy || "Not confirmed") + " (recorded backup location)");
@@ -805,6 +923,63 @@ let savingBackupPreference = false;
 let backupUpdateMessage = "";
 let savingBackupSchedule = false;
 let backupScheduleDatabaseId;
+let savingBackupLimit = false;
+function selectedBackupLimit() {
+  const value = $("#backup-policy-retention").value;
+  return value === "all" ? null : Number(value === "custom" ? $("#backup-limit-count").value : value);
+}
+function renderBackupLimit(loadSettings = false) {
+  const schedule = snapshot?.backupSchedule;
+  const limit = schedule?.keepCopies ?? null;
+  const select = $("#backup-policy-retention");
+  if (loadSettings) {
+    select.querySelector("[data-current-limit]")?.remove();
+    if (limit !== null && ![...select.options].some(option => option.value === String(limit))) {
+      const option = new Option(limit + (limit === 1 ? " copy" : " copies"), String(limit));
+      option.dataset.currentLimit = "";
+      select.add(option, select.querySelector('[value="custom"]'));
+    }
+    select.value = !schedule || schedule.unavailable ? "unavailable" : limit === null ? "all" : String(limit);
+    $("#backup-limit-count").value = limit ?? 3;
+  }
+  const blocked = savingBackupLimit || !schedule || schedule.unavailable || updatingBackups;
+  for (const input of $("#backup-limit-form").elements) input.disabled = blocked;
+  const custom = select.value === "custom";
+  $("#backup-limit-count").hidden = !custom;
+  $("#backup-limit-count").disabled = blocked || !custom;
+  $("#backup-limit-save").hidden = blocked || selectedBackupLimit() === limit;
+}
+for (const selector of ["#backup-policy-retention", "#backup-limit-count"]) {
+  $(selector).addEventListener("input", () => {
+    $("#backup-limit-feedback").textContent = "";
+    renderBackupLimit();
+  });
+}
+$("#backup-limit-form").addEventListener("submit", async event => {
+  event.preventDefault();
+  if (savingBackupLimit || updatingBackups || !snapshot?.backupSchedule || snapshot.backupSchedule.unavailable) return;
+  const keepCopies = selectedBackupLimit();
+  const feedback = $("#backup-limit-feedback");
+  if (keepCopies !== null && (!Number.isInteger(keepCopies) || keepCopies < 1 || keepCopies > 1000)) {
+    feedback.textContent = "Choose a whole number from 1 to 1000.";
+    return;
+  }
+  savingBackupLimit = true;
+  renderBackupLimit();
+  feedback.textContent = "Saving…";
+  try {
+    const response = await fetch("/operations/api/backups/schedule", {
+      method: "POST", headers: { Accept: "application/json", "Content-Type": "application/json", "X-Garden-Action": "set-backup-schedule" },
+      body: JSON.stringify({ keepCopies }), signal: AbortSignal.timeout(30000)
+    });
+    const result = await response.json();
+    if (!response.ok || result.unavailable) throw new Error(result.error || "Backup limit could not be saved.");
+    snapshot.backupSchedule = result;
+    renderBackupLimit(true);
+    feedback.textContent = "Limit saved. Applies after the next new verified backup.";
+  } catch (error) { feedback.textContent = error.message; }
+  finally { savingBackupLimit = false; renderBackupLimit(); }
+});
 function renderBackupSchedule(loadSettings = false) {
   const row = snapshot?.databases.find(item => item.id === backupScheduleDatabaseId);
   const schedule = backupScheduleDatabaseId ? row?.gardenBackupSchedule : snapshot?.backupSchedule;
@@ -833,7 +1008,31 @@ function renderBackupSchedule(loadSettings = false) {
     return item;
   }));
   failures.hidden = !failures.childElementCount;
+  for (const path of last?.retentionWarnings || []) {
+    const row = snapshot.databases.find(item => item.path === path);
+    const item = document.createElement("li");
+    item.textContent = (row ? displayName(row) : path.split("/").at(-1)) + " · Backup saved, but old-copy cleanup needs attention. Check backup permissions and verification evidence.";
+    failures.append(item);
+  }
+  failures.hidden = !failures.childElementCount;
 }
+$("#open-backup-policy").addEventListener("click", () => {
+  renderBackupLimit(true);
+  $("#backup-limit-feedback").textContent = "";
+  const schedule = snapshot?.backupSchedule;
+  $("#backup-policy-schedule").textContent = !schedule || schedule.unavailable
+    ? "Schedule unavailable"
+    : schedule.enabled
+      ? "Daily " + schedule.time + " SGT"
+      : "Daily schedule off";
+  const cloud = snapshot?.cloudBackup;
+  $("#backup-policy-storage").textContent = cloud?.enabled ? "Local + Google Drive" : "Local only";
+  $("#backup-policy-cloud").hidden = !cloud?.enabled;
+  for (const detail of $("#backup-policy-dialog").querySelectorAll("details")) detail.open = false;
+  $("#backup-policy-dialog").showModal();
+  $("#backup-policy-dialog").scrollTop = 0;
+});
+$("#close-backup-policy").addEventListener("click", () => $("#backup-policy-dialog").close());
 $("#open-backup-schedule").addEventListener("click", () => {
   if (savingBackupSchedule) return;
   backupScheduleDatabaseId = undefined;
@@ -870,12 +1069,13 @@ $("#backup-schedule-form").addEventListener("submit", async event => {
   finally { savingBackupSchedule = false; renderBackupSchedule(); }
 });
 function backupUpdateControls() {
+  for (const button of root.querySelectorAll("[data-delete-backup-copy]")) button.disabled = updatingBackups || savingBackupPreference || deletingBackupCopy;
   for (const button of root.querySelectorAll("[data-backup-preference]")) {
-    button.setAttribute("aria-disabled", String(updatingBackups || savingBackupPreference));
+    button.setAttribute("aria-disabled", String(updatingBackups || savingBackupPreference || deletingBackupCopy));
   }
   for (const button of root.querySelectorAll("[data-refresh-backup]")) {
     const active = updatingBackups && button.dataset.refreshBackup === updatingBackupId;
-    const busy = updatingBackups || savingBackupPreference;
+    const busy = updatingBackups || savingBackupPreference || deletingBackupCopy;
     button.setAttribute("aria-disabled", String(busy));
     if (!button.closest(".database-backup-status-actions")) button.disabled = busy;
     button.setAttribute("aria-busy", String(active));
@@ -888,19 +1088,23 @@ function backupUpdateControls() {
     feedback.textContent = backupPreferenceMessages.get(feedback.dataset.backupPreferenceFeedback) || "";
   }
   for (const button of root.querySelectorAll("[data-update-backups]")) {
-    button.disabled = updatingBackups || savingBackupPreference;
+    button.disabled = updatingBackups || savingBackupPreference || deletingBackupCopy;
     button.textContent = updatingBackups && !updatingBackupId ? "Backing up…" :
-      button.id === "open-backup-selection" ? "Back up missing or outdated" : "Check & update backups";
+      "Choose databases to backup…";
   }
   for (const feedback of root.querySelectorAll("[data-backup-feedback]")) feedback.textContent = backupUpdateMessage;
 }
 function backupUpdateActions() {
-  return '<div class="finding-task-actions"><button class="button" type="button" data-update-backups aria-haspopup="dialog" aria-controls="backup-selection-dialog">Check &amp; update backups</button></div>' +
+  return '<div class="finding-task-actions"><button class="button" type="button" data-update-backups aria-haspopup="dialog" aria-controls="backup-selection-dialog">Choose databases to backup…</button></div>' +
     '<p>Choose which databases to back up.</p>' +
     '<p data-backup-feedback role="status" aria-live="polite"></p>';
 }
 function updateBackupSelectionButton() {
   const count = $("#backup-selection-options").querySelectorAll("input:checked").length;
+  const total = $("#backup-selection-options").querySelectorAll("input").length;
+  const selectAll = $("#backup-selection-all");
+  selectAll.disabled = total === 0;
+  selectAll.textContent = total > 0 && count === total ? "Clear selection" : "Select all";
   const submit = $("#backup-selection-submit");
   submit.disabled = count === 0;
   submit.textContent = count ? "Back up selected (" + count + ")" : "Back up selected";
@@ -909,8 +1113,8 @@ function openBackupSelection() {
   const rows = snapshot.databases.filter(row => canGardenBackUp(row) && ["unknown", "old snapshot"].includes(row.backup?.status));
   rows.sort((a, b) => collator.compare(ownerName(a), ownerName(b)) || collator.compare(displayName(a), displayName(b)));
   $("#backup-selection-description").textContent = rows.length
-    ? "Select the databases you want Garden to back up."
-    : "No supported databases need a backup.";
+    ? "Choose databases with no verified copy or an overdue check. Nothing runs until you select Back up selected."
+    : "No supported databases currently need a backup check. Use Back up now on a row to back up a current copy.";
   $("#backup-selection-options").innerHTML = rows.map(row => '<label class="backup-selection-row">' +
     '<input type="checkbox" name="database" value="' + escape(row.id) + '"><span><strong>' +
     escape(displayName(row)) + '</strong><small>' + escape(ownerName(row)) + ' · ' +
@@ -919,6 +1123,12 @@ function openBackupSelection() {
   $("#backup-selection-dialog").showModal();
 }
 $("#backup-selection-options").addEventListener("change", updateBackupSelectionButton);
+$("#backup-selection-all").addEventListener("click", () => {
+  const boxes = [...$("#backup-selection-options").querySelectorAll("input")];
+  const select = boxes.some(box => !box.checked);
+  for (const box of boxes) box.checked = select;
+  updateBackupSelectionButton();
+});
 $("#close-backup-selection").addEventListener("click", () => $("#backup-selection-dialog").close());
 $("#backup-selection-form").addEventListener("submit", event => {
   event.preventDefault();
@@ -934,7 +1144,7 @@ async function saveBackupPreference(select) {
   const savedPreference = select.dataset.savedPreference;
   select.value = select.hasAttribute("data-display-status") ? "" : savedPreference;
 
-  if (updatingBackups || savingBackupPreference || preference === savedPreference) return;
+  if (updatingBackups || savingBackupPreference || deletingBackupCopy || preference === savedPreference) return;
   savingBackupPreference = true;
   backupPreferenceMessages.set(id, "Saving…");
   backupUpdateControls();
@@ -960,7 +1170,7 @@ async function saveBackupPreference(select) {
   } finally { savingBackupPreference = false; backupUpdateControls(); }
 }
 async function updateBackups({ databaseId, databaseIds }) {
-  if (updatingBackups || savingBackupPreference) return;
+  if (updatingBackups || savingBackupPreference || deletingBackupCopy) return;
   updatingBackups = true;
   updatingBackupId = databaseId;
   const selected = snapshot?.databases.find(row => row.id === databaseId);
@@ -993,25 +1203,33 @@ async function updateBackups({ databaseId, databaseIds }) {
         const count = result.verifiedDatabases;
         const unchanged = result.unchangedDatabases || 0;
         const skipped = result.skipped.map(item => identify(item) + " — " + item.reason);
+        const cloudFeedback = result.cloud?.failed ? " Drive upload needs a retry; local copies are available." :
+          result.cloud?.uploaded ? " Drive copy uploaded and verified." : result.cloud?.unchanged ? " Drive copy matches; no upload needed." : "";
         const failures = result.failures.map(item => identify(item) + " — " + item.error);
+        const cleanupWarnings = (result.retentionWarnings || []).map(item => identify(item) + " — " + item.error);
         backupUpdateMessage = count === 0 && result.skipped.length === 0 && failures.length === 0
           ? "No eligible databases needed a backup."
           : "Created " + count + " verified local " + (count === 1 ? "copy." : "copies.") +
             (unchanged ? " Checked " + unchanged + " unchanged " + (unchanged === 1 ? "backup." : "backups.") : "") +
             (skipped.length ? "\nSkipped\n" + skipped.join("\n") : "") +
             (failures.length ? "\nStill needs attention\n" + failures.join("\n") : "");
+        if (cleanupWarnings.length) backupUpdateMessage += "\nOld-copy cleanup needs attention\n" + cleanupWarnings.join("\n");
+        else if (result.prunedCopies) backupUpdateMessage += " Removed " + result.prunedCopies + " older backup copies to meet the limit.";
+        backupUpdateMessage += cloudFeedback;
 
         if (databaseId) {
           const remaining = result.failures.map(item => item.error);
           for (const item of result.skipped) {
             if (item.reason === "app-managed backup") remaining.push("Use the owning app’s backup procedure.");
-            else if (item.reason === "excluded by owner") remaining.push("Garden skips this database. Set Garden backup setting to Back up to include it.");
+            else if (item.reason === "excluded by owner") remaining.push("Garden skips this database. Set Garden backup setting to Include in backups to include it.");
             else if (item.reason === "unsupported database") remaining.push("Garden cannot back up this database.");
           }
           const message = remaining.length ? remaining.join(" ") : count ? "Backup created and verified." :
             unchanged ? "Backup checked. Data unchanged; the saved copy date stays the same." : "No new backup was created.";
-          databaseBackupMessages.set(databaseId, message);
-          backupUpdateMessage = context + message;
+          const retention = cloudFeedback + (cleanupWarnings.length ? " Backup saved; older-copy cleanup needs attention. Check backup permissions and verification evidence." :
+            result.prunedCopies ? " Removed " + result.prunedCopies + " older copies to meet the limit." : "");
+          databaseBackupMessages.set(databaseId, message + retention);
+          backupUpdateMessage = context + message + retention;
         }
         while (busy) await new Promise(resolve => setTimeout(resolve, 100));
         await refresh(true);
@@ -1112,7 +1330,41 @@ function findingDetails(row) {  if (row.kind === "scheduled-task-list") return '
     '<span class="finding-summary-note"><span class="finding-show">Show</span><span class="finding-hide">Hide</span> breakdown</span></summary>' +
     '<div class="finding-project-grid">' + breakdown + '</div></details></article>';
 }
+let guidanceMessage = "";
+let checkingGuidance = false;
+function guidanceCells(row) {
+  const drive = typeof row.cloudId === "string" && /^[A-Za-z0-9_-]{5,200}$/.test(row.cloudId)
+    ? '<a class="button" href="https://drive.google.com/file/d/' + row.cloudId + '/view" target="_blank" rel="noreferrer">Open ZIP in Drive</a>' : '';
+  return ['<strong>' + escape(row.name) + '</strong><small>Workspace instructions, runtime docs and work logs</small><small>' + escape(row.schedule || '') + '</small>',
+    '<strong>' + escape(row.running || checkingGuidance ? 'Checking…' : row.status) + '</strong><small>' + escape(row.error || row.lastResult) + '</small>',
+    escape(row.checkedAt ? when(row.checkedAt) + ' SGT' : 'Not checked yet'),
+    escape(row.savedAt ? when(row.savedAt) + ' SGT' : 'No verified ZIP'),
+    escape(row.copies || 0) + ' local · ' + escape(row.cloudCopies || 0) + ' in Drive<small>Keep ' + escape(row.keepCopies || 30) + ' versions · ' + bytes(row.bytes || 0) + ' latest ZIP</small>',
+    '<div class="guidance-actions"><button class="button" type="button" data-guidance-backup' + (row.running || checkingGuidance ? ' disabled' : '') + '>Check backup now</button>' + drive + '</div>'];
+}
+async function checkGuidanceBackup() {
+  if (checkingGuidance) return;
+  checkingGuidance = true;
+  guidanceMessage = 'Checking files and saving any changes to Drive…';
+  render();
+  try {
+    let response = await fetch('/operations/api/guidance-backup', { method: 'POST', headers: { Accept: 'application/json', 'X-Garden-Action': 'backup-workspace-guidance' } });
+    let result = await response.json();
+    if (!response.ok) throw new Error(result.error || 'Backup check could not start. Try again.');
+    for (let attempt = 0; result.running && attempt < 180; attempt++) {
+      await new Promise(resolve => setTimeout(resolve, 2000));
+      response = await fetch('/operations/api/guidance-backup', { headers: { Accept: 'application/json' } });
+      result = await response.json();
+      if (!response.ok) throw new Error('Backup status is unavailable. Refresh Garden.');
+    }
+    if (result.running) guidanceMessage = 'Still checking. Refresh Garden to see the result.';
+    else guidanceMessage = result.error || (result.lastResult + (result.status === 'Saved to Drive' ? ' · saved to Google Drive.' : '.'));
+    snapshot.fileBackups = [result];
+  } catch (error) { guidanceMessage = error.message; }
+  finally { checkingGuidance = false; render(); }
+}
 const definitions = {
+  fileBackups: ["Backup", "Status", "Last checked", "Last saved", "Copies", "Actions"],
   apps: ["App / destination", "Access", "Process state", "Service"],
   agents: ["Agent", "Role / runtime", "Process observation", "Registry state"],
   services: ["Service", "Process state", "Working directory", "Inventory mapping"],
@@ -1126,6 +1378,7 @@ const roleValue = row => rowOwnership(row)?.subcategory || row.systemOwnership?.
 const nameField = label => field("name", label, row => row.name);
 const labelFields = [field("category", "Category", categoryValue), field("subcategory", "Sub-category", roleValue)];
 const columnDefinitions = {
+  fileBackups: [nameField("Backup"), field("status", "Status", row => row.status), field("checkedAt", "Last checked", row => when(row.checkedAt)), field("savedAt", "Last saved", row => when(row.savedAt)), field("copies", "Copies", row => row.copies || 0, { numeric: true }), field("actions", "Actions", () => "Check / open")],
   apps: [nameField("Name"), ...labelFields, field("access", "Access", row => row.access), field("status", "Process state", row => row.status)],
   agents: [nameField("Name"), ...labelFields, field("runtime", "Runtime", row => row.runtime), field("status", "Process state", row => row.status), field("enabled", "Registry state", row => row.enabled ? "Enabled" : "Disabled")],
   services: [nameField("Service"), field("status", "Process state", row => row.status), field("workdir", "Working directory", row => row.workdir), field("mapped", "Inventory mapping", row => row.mapped ? "Linked" : "Unmapped")],
@@ -1173,8 +1426,14 @@ function migrateFilters() {
   if (current === "databases" && state.filters.owner) {
     state.filters.owner = [...new Set(state.filters.owner.map(value => value === "orin-hermes-dashboard" ? name("agent:orin") : value))];
   }
+  if (current === "databases") {
+    for (const key of ["backupStatus", "backupEnabled"]) {
+      if (state.filters[key]) state.filters[key] = [...new Set(state.filters[key].map(value =>
+        value === "Do not back up" ? "Exclude from backups" : key === "backupEnabled" && value === "Back up" ? "Include in backups" : value))];
+    }
+  }
   if (current === "databases" && state.filters.backupEnabled) {
-    const legacy = { True: ["Back up", "Not assigned"], False: ["Do not back up"] };
+    const legacy = { True: ["Include in backups", "Not assigned"], False: ["Exclude from backups"] };
     state.filters.backupEnabled = [...new Set(state.filters.backupEnabled.flatMap(value => legacy[value] || [value]))];
   }
   if (current === "databases" && state.filters.backupState?.includes("Excluded")) {
@@ -1189,7 +1448,7 @@ function migrateFilters() {
   }
   if (current === "databases" && state.filters.backupEnabled?.length === 1) {
     const [label] = state.filters.backupEnabled;
-    if (label === "Not assigned" || label === "Do not back up") {
+    if (label === "Not assigned" || label === "Exclude from backups") {
       state.filters.backupStatus = (state.filters.backupStatus || [label]).filter(value => value === label);
       delete state.filters.backupEnabled;
     }
@@ -1246,6 +1505,7 @@ function options() {
     current === "apps" ? [["access", "Access", rows.map(r => r.access)], ["status", "Process", rows.map(r => r.status)]] :
     current === "agents" ? [["status", "Process", rows.map(r => r.status)], ["runtime", "Runtime", rows.map(r => r.runtime)]] :
     current === "services" ? [["status", "Process", rows.map(r => r.status)], ["mapped", "Mapping", ["linked", "unmapped"]]] :
+    current === "fileBackups" ? [["status", "Status", rows.map(r => r.status)]] :
     [["severity", "Severity", rows.map(r => r.severity)]];
   $("#filter").innerHTML = option("", "All records") + groups.map(([field, label, values]) =>
     '<optgroup label="' + escape(label) + '">' + unique(values).map(v => option(field + ":" + v, label + ": " + v)).join("") + "</optgroup>").join("");
@@ -1318,6 +1578,7 @@ function render() {
   $("#section-title").textContent = sections[current];
   $("#open-backup-selection").hidden = current !== "databases";
   $("#open-backup-schedule").hidden = current !== "databases";
+  $("#open-backup-policy").hidden = current !== "databases";
   if ($("#backup-schedule-dialog").open) renderBackupSchedule();
   const realms = current === "apps" || current === "agents";
   $("table").classList.toggle("realm-table", realms);
@@ -1392,6 +1653,7 @@ function render() {
       return '<tr><td colspan="4" class="realm-cell"><article class="inventory-realm"><div class="inventory-art" aria-hidden="true">' + art + '</div><div class="realm-body"><div class="realm-heading"><span class="realm-category">' + escape(category) + '</span>' + status(row.status) + '</div><h3 class="realm-name">' + link(row.id) + '</h3><p class="realm-description">' + escape(row.description) + '</p><span class="realm-byline">' + byline + '</span></div><div class="realm-foot">' + observation + '<div class="realm-actions"><button class="realm-detail" data-entity="' + escape(row.id) + '" aria-label="Details for ' + escape(row.name) + '">Details <span aria-hidden="true">→</span></button>' + openLink(row) + '</div></div></article></td></tr>';
     }
     let cells;
+    if (current === "fileBackups") cells = guidanceCells(row);
     if (current === "services") cells = [link(row.id) + projectLabel(row) + "<small>" + (row.pid ? "PID " + row.pid : "No observed PID") + "</small>", status(row.status), "<small>" + escape(row.workdir) + "</small>", row.mapped ? "Linked" : status("unmapped")];
     if (current === "workflows") cells = [link(row.id) + projectLabel(row) + "<small>" + escape(row.type) + "</small>", "<small>" + escape(row.trigger) + "</small>", status(row.status), escape(row.lastRun?.status) + "<small>" + when(row.lastRun?.lastAt) + "</small>"];
     if (current === "issues") return '<tr><td colspan="3" class="finding-cell">' + findingDetails(row) + '</td></tr>';
@@ -1412,6 +1674,8 @@ function render() {
   $("#evidence-caption").textContent = (["services", "agents", "apps"].includes(current) ? "Running confirms a process exists; application health is not verified." : "") + scheduleNote;
   taskUpdateControls();
   backupUpdateControls();
+  $("[data-guidance-feedback]").hidden = current !== "fileBackups" || !guidanceMessage;
+  $("[data-guidance-feedback]").textContent = guidanceMessage;
 }
 function detail(id) {
   const row = entity(id);
@@ -1458,7 +1722,7 @@ async function refresh(fresh = false) {
   try {
     const response = await fetch("/operations/api/inventory" + (fresh ? "?fresh=1" : ""), { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(45000) });
     if (!response.ok) throw new Error("Inventory request failed (" + response.status + ").");
-    snapshot = await response.json();    updateHome();
+    snapshot = await response.json(); snapshot.fileBackups ||= []; updateHome();
     $("#inventory-stale").hidden = !snapshot.stale;
     $("#inventory-stale").title = "Showing data from " + when(snapshot.observedAt) + " SGT";
     $("#notice").hidden = false;
@@ -1501,6 +1765,9 @@ root.addEventListener("change", event => {
   if (backupPreference) void saveBackupPreference(backupPreference);
 });
 root.addEventListener("click", event => {
+  if (event.target.closest("[data-guidance-backup]")) { void checkGuidanceBackup(); return; }
+  const deleteCopy = event.target.closest("[data-delete-backup-copy]");
+  if (deleteCopy) { void openCopyDeletion(deleteCopy.dataset.deleteCopySource, deleteCopy.dataset.deleteBackupCopy); return; }
   const ownerSchedule = event.target.closest("[data-owner-backup-schedule]");
   if (ownerSchedule) {
     if (savingBackupSchedule) return;

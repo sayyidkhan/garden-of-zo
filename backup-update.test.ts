@@ -213,3 +213,14 @@ test("scoped action validates IDs and returns conflicts without leaking errors",
   expect((await requestSelection('{"databaseIds":["database:chosen","database:other"]}')).status).toBe(200);
   expect(selected).toEqual(["database:chosen", "database:other"]);
 });
+
+test("native cleanup reports preserve successful backup outcomes", async () => {
+  const row = { id: "database:/root/.hermes/profiles/runa/state.db", path: "/root/.hermes/profiles/runa/state.db",
+    nativeBackupOwner: "Runa", backup: { status: "old snapshot" } };
+  const inventory = { coverage: { databases: { complete: true } }, databases: [row] };
+  const result = await runBackupUpdate(inventory, row.id, false, async () => ({ unchanged: false, prunedCopies: 2 }));
+  expect(result).toMatchObject({ verifiedDatabases: 1, prunedCopies: 2, failures: [] });
+  const warning = { source: row.path, error: "Backup saved; cleanup needs attention." };
+  const partial = await runBackupUpdate(inventory, row.id, true, async () => ({ unchanged: false, retentionWarnings: [warning] }));
+  expect(partial).toMatchObject({ verifiedDatabases: 1, failures: [], retentionWarnings: [warning] });
+});

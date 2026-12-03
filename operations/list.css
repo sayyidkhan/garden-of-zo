@@ -272,6 +272,10 @@
 #inventory [data-backup-feedback]:not(:empty) { margin:0 0 12px; color:var(--gold); white-space:pre-line; overflow-wrap:anywhere }
 #inventory [data-task-feedback]:not(:empty) { margin-top:12px; color:var(--gold) }
 #inventory .backup-summary { display:grid; gap:4px; min-width:0 }
+#inventory .backup-location-tag { display:inline-flex; width:fit-content; align-items:center; padding:2px 7px; border:1px solid var(--line); border-radius:5px; color:var(--muted); font:500 11px/1.6 var(--sans); white-space:nowrap }
+#inventory .backup-location-tag.complete { color:var(--green); border-color:rgba(138,199,180,.35); background:rgba(138,199,180,.06) }
+#inventory #backup-body > .backup-location-tag { margin-top:10px }
+#inventory .cloud-copy-list { padding-left:18px; font-size:13px; line-height:1.8; overflow-wrap:anywhere }
 #inventory table.database-table .backup-summary .backup-date { margin:0 0 0 13px; font-size:10px }
 #inventory .backup-view { display:inline-flex; align-items:center; justify-content:space-between; gap:10px; justify-self:start; min-height:36px; margin:2px 0 0; padding:0 8px 0 13px; border:0; border-radius:6px; background:none; color:var(--gold); font:500 12px/1.6 var(--sans); text-align:left }
 #inventory .backup-view svg { width:16px; height:16px; flex:none }
@@ -290,6 +294,35 @@
 #inventory #backup-body .backup-path .button { min-height:44px; font-size:12px }
 #inventory #backup-body .backup-overview { font-size:13px }
 #inventory #backup-body .backup-overview .backup-evidence { font-size:13px }
+#inventory #backup-body .backup-overview .database-backup-summary { display:flex; flex-direction:row; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px 16px; width:100%; font-size:14px }
+#inventory #backup-body .backup-facts { display:grid; grid-template-columns:minmax(0,1fr); gap:8px; margin:16px 0 20px }
+#inventory #backup-body .backup-facts > div { display:grid; grid-template-columns:140px minmax(0,1fr); gap:12px; min-width:0 }
+#inventory #backup-body .backup-facts :is(dt,dd) { margin:0; padding:0; border:0; text-transform:none }
+#inventory #backup-body .backup-facts dt { color:var(--muted); font-size:13px; line-height:1.6 }
+#inventory #backup-body .backup-facts dd { color:var(--text); font-size:14px; line-height:1.5; overflow-wrap:anywhere }
+#inventory #backup-body .backup-controls { display:flex; align-items:flex-end; flex-wrap:wrap; gap:12px; margin:0 0 16px }
+#inventory #backup-body .backup-controls > .backup-section { flex:1 1 210px; margin:0; padding:0; border:0 }
+#inventory #backup-body .backup-controls .backup-setting { display:flex; flex-direction:column; align-items:flex-start; gap:6px; margin:0; color:var(--muted); font-size:12px }
+#inventory #backup-body .backup-controls .database-backup-choice { width:100%; min-width:0; min-height:44px; max-width:100%; box-sizing:border-box }
+#inventory #backup-body .backup-control-actions { display:flex; flex-wrap:wrap; gap:8px; margin:0 }
+#inventory #backup-body .backup-control-actions:empty { display:none }
+#inventory #backup-body .backup-control-actions .button { min-height:44px }
+#inventory #backup-body .backup-controls p:empty { display:none }
+#inventory #backup-body .backup-controls > p { flex-basis:100%; margin:0 }
+#inventory #backup-body .backup-verification { margin-top:14px; border-top:1px solid var(--line); border-bottom:1px solid var(--line) }
+#inventory #backup-body .backup-verification summary { min-height:44px; padding:12px 0; box-sizing:border-box; cursor:pointer; color:var(--muted); font:600 13px/1.5 var(--sans) }
+#inventory #backup-body .backup-verification summary::marker { color:var(--green) }
+#inventory #backup-body .backup-verification summary:focus-visible { outline:2px solid var(--green); outline-offset:2px }
+#inventory #backup-body .backup-verification .backup-explanation { margin:0 0 12px; font-size:13px; color:var(--muted); line-height:1.6 }
+#inventory #backup-body .backup-verification[open] { padding-bottom:12px }
+@media(max-width:600px) {
+  #inventory #backup-body .backup-facts > div { grid-template-columns:110px minmax(0,1fr); gap:8px }
+  #inventory #backup-body .backup-controls > .backup-section { flex-basis:100% }
+  #inventory #backup-body .backup-controls .backup-setting { align-items:stretch }
+  #inventory #backup-body .backup-controls .database-backup-choice { width:100%; min-width:0 }
+  #inventory #backup-body .backup-control-actions { flex-wrap:nowrap; width:100% }
+  #inventory #backup-body .backup-control-actions .button { flex:1; min-width:0; padding-inline:8px; white-space:normal; text-align:center }
+}
 #inventory .backup-section { margin-top:24px }
 #inventory #backup-body h3 { margin:0 0 10px; font:600 13px/1.5 var(--sans); color:var(--text) }
 #inventory #backup-body h3 span { display:inline-block; margin-left:5px; padding:0 7px; border-radius:5px; background:rgba(138,199,180,.08); color:var(--muted); font-size:11px }
@@ -445,6 +478,20 @@
 #inventory .database-backup-summary { display:flex; flex-direction:column; gap:4px; font-size:12px }
 #inventory .database-copy-list { list-style:none; margin:0; padding:0 }
 #inventory .database-copy-list li + li { margin-top:16px; padding-top:12px; border-top:1px solid var(--line) }
+#inventory .database-copy-heading { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px }
+#inventory .backup-delete-button { color:#efb6a9; border-color:rgba(239,182,169,.4); min-height:44px }
+#inventory .backup-delete-button:hover { background:rgba(172,60,43,.15) }
+#inventory .backup-copy-protected { color:var(--muted); font-size:12px }
+#inventory .backup-copy-delete-feedback:empty { display:none }
+#inventory #backup-copy-delete-dialog { box-sizing:border-box; width:min(36rem,calc(100vw - 28px)) }
+#inventory #backup-copy-delete-context { display:grid; gap:8px; margin:16px 0 }
+#inventory #backup-copy-delete-context > div { display:grid; grid-template-columns:90px minmax(0,1fr); gap:12px }
+#inventory #backup-copy-delete-context :is(dt,dd) { border:0; padding:0; margin:0; font-size:13px; text-transform:none }
+#inventory #backup-copy-delete-context dt { color:var(--muted) }
+#inventory #backup-copy-delete-context dd { overflow-wrap:anywhere }
+#inventory #backup-copy-delete-path { display:block; padding:12px; border:1px solid var(--line); border-radius:8px; white-space:normal; overflow-wrap:anywhere; font-size:12px }
+#inventory #backup-copy-delete-warning { color:var(--gold); line-height:1.6 }
+#inventory #backup-copy-delete-form .button { min-height:44px }
 #inventory .database-scroll .backup-path { flex-direction:column; padding:0; border:0; background:none; gap:6px; margin:6px 0 }
 #inventory .database-scroll .backup-path code { white-space:normal; overflow-wrap:anywhere; font-size:12px }
 #inventory .database-scroll .backup-path .button { align-self:flex-start; min-height:36px; font-size:11px }
@@ -555,6 +602,14 @@
 #inventory .database-scroll table.database-table .database-record td[data-field=backupCount] { text-align:center }
 #inventory .database-scroll table.database-table th:has([data-column-key="backupCount"]) { text-align:center }
 #inventory .database-scroll table.database-table [data-column-key="backupCount"] { justify-content:center }
+#inventory .database-copy-counts { display:grid; justify-items:center; gap:8px; min-height:44px; max-width:100%; padding:2px; margin:0 auto; border:0; background:none; color:inherit; font:inherit; cursor:pointer; border-radius:5px }
+#inventory .database-copy-counts:hover .backup-location-tag { border-color:var(--green) }
+#inventory .database-copy-counts:focus-visible { outline:2px solid var(--green); outline-offset:3px }
+#inventory .database-copy-destinations { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px; text-align:center }
+#inventory .database-copy-destinations > span { display:grid; gap:2px }
+#inventory .database-copy-destinations small { color:var(--muted); font:400 12px/1.5 var(--sans) }
+#inventory .database-copy-destinations strong { color:var(--text); font:600 16px/1.4 var(--sans); font-variant-numeric:tabular-nums }
+#inventory .database-copy-counts .backup-location-tag { font-size:12px }
 #inventory .database-backup-overview { display:grid; gap:7px; white-space:normal; overflow-wrap:anywhere }
 #inventory .database-backup-dates { display:grid; grid-template-columns:minmax(0,1fr) max-content; gap:4px 8px; margin:0; font-size:12px; line-height:1.45 }
 #inventory .database-backup-dates :is(dt,dd) { padding:0; border:0; text-transform:none }
@@ -571,6 +626,7 @@
 }
 
 @media(max-width:600px) {
+  #inventory .database-scroll table.database-table .database-record td[data-field=backupStatus]:has([data-saved-preference="do-not-back-up"]) { grid-column:1 / -1 }
   #inventory .database-scroll table.database-table .database-record td[data-field=backupOverview] { grid-column:1 / -1 }
   #inventory .database-scroll table.database-table .database-record td[data-field=backupOverview]:has(+td[data-field=backupStatus]) { grid-column:1 / 4 }
   #inventory .database-scroll table.database-table .database-record td[data-field=backupOverview] + td[data-field=backupStatus] { grid-column:4 / -1 }
@@ -843,8 +899,49 @@
 #inventory #backup-schedule-form p { margin:0 }
 #inventory #backup-schedule-feedback:empty { display:none }
 #inventory #backup-selection-dialog { width:min(35rem, calc(100% - 2rem)) }
+#inventory #backup-policy-dialog { box-sizing:border-box; width:min(46rem,calc(100vw - 28px)) }
+#inventory #backup-policy-dialog .dialog-head { position:sticky; top:-28px; padding-top:12px; background:#10282d; z-index:1 }
+#inventory .backup-policy-content { display:grid; gap:20px }
+#inventory #backup-policy-dialog .backup-policy-summary { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; margin:0; padding:0 0 12px; border-bottom:1px solid var(--line) }
+#inventory #backup-policy-dialog .backup-policy-summary > div { padding:0; border:0; background:none; min-width:0 }
+#inventory #backup-policy-dialog .backup-policy-summary dt { padding:0; border:0; margin:0 0 4px; text-transform:none; color:var(--muted); font-size:12px }
+#inventory #backup-policy-dialog .backup-policy-summary dd { padding:0; border:0; margin:0; color:var(--text); font:600 15px/1.4 var(--sans); overflow-wrap:anywhere }
+#inventory .backup-policy-summary span { display:block; margin-top:5px; color:var(--muted); font-size:12px }
+#inventory .backup-policy-limit { padding:0; border:0 }
+#inventory .backup-policy-steps { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; padding:0; margin:12px 0; list-style:none; color:var(--text); font-size:13px; line-height:1.5 }
+#inventory .backup-policy-steps li { display:flex; align-items:flex-start; gap:8px }
+#inventory .backup-policy-steps li > span { display:inline-flex; flex:none; align-items:center; justify-content:center; width:23px; height:23px; border-radius:50%; background:rgba(138,199,180,.12); color:var(--green); font-weight:600 }
+#inventory .backup-policy-details details { border-top:1px solid var(--line) }
+#inventory .backup-policy-details summary { display:list-item; min-height:44px; padding:12px 4px; box-sizing:border-box; cursor:pointer; color:var(--text); font:600 14px/1.5 var(--sans) }
+#inventory .backup-policy-details summary::marker { color:var(--green) }
+#inventory .backup-policy-details summary:focus-visible { outline:2px solid var(--green); outline-offset:2px }
+#inventory .backup-policy-details ul { margin:0 0 14px; padding-left:21px; color:var(--muted); font-size:13px; line-height:1.6 }
+#inventory .backup-policy-details li + li { margin-top:8px }
+#inventory #backup-policy-dialog .backup-policy-content h3 { margin:0 0 6px; color:var(--text); font:600 15px/1.4 var(--sans) }
+#inventory .backup-policy-content p { margin:6px 0 0; color:var(--muted); font-size:14px; line-height:1.6 }
+#inventory .backup-policy-content strong { color:var(--text) }
+#inventory #backup-limit-form { display:flex; align-items:center; flex-wrap:wrap; gap:8px; margin:0; width:100%; max-width:212px }
+#inventory #backup-policy-retention { appearance:none; -webkit-appearance:none; flex:1 1 100px; min-width:0; width:100%; max-width:160px; min-height:44px; box-sizing:border-box; padding:10px 36px 10px 12px; border:1px solid rgba(138,199,180,.3); border-radius:8px; background-color:rgba(138,199,180,.045); background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='m1 1 5 5 5-5' fill='none' stroke='%238ac7b4' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); background-repeat:no-repeat; background-position:right 12px center; background-size:12px 8px; color:var(--text); font:500 14px/1.5 var(--sans); cursor:pointer; transition:border-color .15s,background-color .15s }
+#inventory #backup-policy-retention:hover:not(:disabled) { border-color:var(--green); background-color:rgba(138,199,180,.09) }
+#inventory #backup-policy-retention:focus-visible { outline:2px solid var(--green); outline-offset:3px; border-color:var(--green) }
+#inventory #backup-policy-retention:disabled { opacity:.55; cursor:default }
+#inventory #backup-policy-retention option { background:#10282d; color:var(--text) }
+#inventory #backup-limit-count { width:64px; min-width:0; min-height:44px; box-sizing:border-box; border:1px solid var(--line); border-radius:8px; padding:8px; background:#10282d; color:var(--text); font:inherit }
+#inventory #backup-limit-save { display:inline-flex; align-items:center; justify-content:center; flex:none; width:44px; height:44px; min-height:44px; padding:0; font-size:17px }
+#inventory #backup-limit-save[hidden], #inventory #backup-limit-count[hidden] { display:none }
+#inventory #backup-policy-dialog .backup-policy-summary dd > #backup-limit-feedback { font-size:12px; font-weight:400; line-height:1.5 }
+#inventory #backup-limit-feedback:empty { display:none }
+@media(max-width:600px) { #inventory #backup-policy-dialog .dialog-head { top:-20px; gap:12px } }
+@media(max-width:560px) {
+  #inventory #backup-policy-dialog .backup-policy-summary { grid-template-columns:minmax(0,1fr) minmax(140px,1.3fr) }
+  #inventory #backup-policy-dialog .backup-policy-summary > div:last-child { grid-column:1 / -1; display:flex; align-items:baseline; gap:10px }
+  #inventory #backup-policy-dialog .backup-policy-summary > div:last-child :is(dt,dd) { margin:0 }
+  #inventory .backup-policy-steps { grid-template-columns:1fr; gap:10px }
+}
 #inventory #backup-selection-form { display:grid; justify-items:start; gap:12px }
 #inventory #backup-selection-description { margin:0 }
+#inventory .backup-selection-actions { display:flex; align-items:center; gap:8px; max-width:100% }
+#inventory .backup-selection-actions .button { min-width:0; white-space:normal }
 #inventory #backup-selection-options { width:100%; max-height:46svh; overflow:auto; overscroll-behavior:contain }
 #inventory #backup-selection-options:empty { display:none }
 #inventory .backup-selection-row { display:flex; align-items:center; gap:10px; min-height:44px; padding:8px 4px; border-bottom:1px solid var(--line); cursor:pointer }
@@ -852,3 +949,5 @@
 #inventory .backup-selection-row span { min-width:0; overflow-wrap:anywhere }
 #inventory .backup-selection-row small { display:block; color:var(--muted) }
 #inventory #backup-selection-submit { min-height:44px }
+#inventory #backup-selection-all { min-height:44px }
+.guidance-actions{display:flex;flex-wrap:wrap;gap:8px;min-width:160px}.guidance-actions .button{white-space:normal;text-align:center}

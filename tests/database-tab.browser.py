@@ -113,14 +113,14 @@ console.log("http://127.0.0.1:"+server.port);
                 await page.locator('#column-menu [data-field="backupStatus"]').click()
                 values = page.get_by_role("group", name="Backup Status values").get_by_role("checkbox")
                 assert set(await values.evaluate_all("boxes => boxes.map(box => box.value)")) >= {
-                    "Backed up", "Outdated", "Not assigned", "Do not back up",
+                    "Backed up", "Outdated", "Not assigned", "Exclude from backups",
                 }
                 await page.get_by_role("button", name="Only " + label, exact=True).click()
                 await page.locator("#column-menu [data-apply]").click()
             for value, key in [("Backed up", "a-small"), ("Outdated", "b-large"), ("Not assigned", "c-medium")]:
                 await filter_status(value)
                 assert await ids() == ["database:" + key]
-            await filter_status("Do not back up")
+            await filter_status("Exclude from backups")
             assert await page.locator("#rows .empty").is_visible()
             legacy_unassigned = urlencode({"columns": json.dumps({"filters": {"backupEnabled": ["Not assigned"]}})})
             await page.goto(private + "/#list?tab=databases&" + legacy_unassigned)
@@ -294,7 +294,7 @@ console.log("http://127.0.0.1:"+server.port);
             await page.route("**/operations/api/backups/update*", backup_action)
             backup_dialog = page.locator("#backup-dialog")
             backup = backup_dialog.get_by_role("button", name="Back up now for b-large.sqlite", exact=True)
-            bulk = page.get_by_role("button", name="Back up missing or outdated", exact=True)
+            bulk = page.get_by_role("button", name="Choose databases to backup…", exact=True)
             row_backup = page.locator("#rows").get_by_role("button", name="Back up now for b-large.sqlite", exact=True)
             assert await page.locator("#rows [data-refresh-backup]").count() == 1
             assert await page.get_by_text("Orin via Hermes · Daily at 03:00 SGT", exact=True).is_visible()
@@ -356,7 +356,7 @@ console.log("http://127.0.0.1:"+server.port);
             await expect(medium_details).to_be_focused()
             await quick("review")
             await bulk.click()
-            picker = page.get_by_role("dialog", name="Back up missing or outdated")
+            picker = page.get_by_role("dialog", name="Choose databases to backup")
             await expect(picker.get_by_role("checkbox")).to_have_count(1)
             candidate = picker.get_by_role("checkbox", name="c-medium.sqlite Alpha · No backup recorded")
             await expect(candidate).not_to_be_checked()
@@ -370,8 +370,17 @@ console.log("http://127.0.0.1:"+server.port);
             await bulk.click()
             await expect(picker.get_by_role("checkbox")).to_have_count(2)
             old = picker.get_by_role("checkbox", name="b-large.sqlite Beta · Outdated")
-            await old.check()
-            await candidate.check()
+            await picker.get_by_role("button", name="Select all", exact=True).click()
+            await expect(old).to_be_checked()
+            await expect(candidate).to_be_checked()
+            await old.uncheck()
+            await picker.get_by_role("button", name="Select all", exact=True).click()
+            await expect(old).to_be_checked()
+            await picker.get_by_role("button", name="Clear selection", exact=True).click()
+            await expect(old).not_to_be_checked()
+            await expect(candidate).not_to_be_checked()
+            await expect(picker.get_by_role("button", name="Back up selected", exact=True)).to_be_disabled()
+            await picker.get_by_role("button", name="Select all", exact=True).click()
             await expect(picker.get_by_role("button", name="Back up selected (2)", exact=True)).to_be_enabled()
             await old.uncheck()
             await picker.get_by_role("button", name="Back up selected (1)", exact=True).click()
@@ -411,7 +420,7 @@ console.log("http://127.0.0.1:"+server.port);
             await row_choice.focus()
             await row_choice.select_option("do-not-back-up")
             await expect(row_choice).to_have_attribute("aria-disabled", "false")
-            await expect(row_choice.locator("option:checked")).to_have_text("Do not back up")
+            await expect(row_choice.locator("option:checked")).to_have_text("Exclude from backups")
             await expect(row_choice).to_be_focused()
             await backup_details("b-large.sqlite").click()
             await expect(choice).to_have_value("do-not-back-up")
@@ -436,7 +445,7 @@ console.log("http://127.0.0.1:"+server.port);
             await page.wait_for_selector("[data-database-row]")
             assert await ids() == ["database:b-large"]
             assert await page.locator('[data-db-quick="excluded"]').get_attribute("aria-pressed") == "true"
-            await expect(row_choice.locator("option:checked")).to_have_text("Do not back up")
+            await expect(row_choice.locator("option:checked")).to_have_text("Exclude from backups")
             await page.set_viewport_size({"width": 320, "height": 900})
             assert await page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
             assert (await page.locator('[data-db-quick="excluded"]').bounding_box())["height"] >= 44
@@ -481,9 +490,9 @@ console.log("http://127.0.0.1:"+server.port);
             await expect(review.locator("span")).to_have_text("2")
             assert set(await ids()) == needs_review - {"database:c-medium"}
             await backup_dialog.get_by_role("button", name="Close").click()
-            await filter_status("Do not back up")
+            await filter_status("Exclude from backups")
             assert await ids() == ["database:c-medium"]
-            await expect(page.get_by_role("button", name="Do not back up 1", exact=True)).to_have_attribute("aria-pressed", "true")
+            await expect(page.get_by_role("button", name="Exclude from backups 1", exact=True)).to_have_attribute("aria-pressed", "true")
             excluded_row = page.locator('[data-database-row="database:c-medium"]')
             await expect(excluded_row.locator('[data-field="backupOverview"]')).to_have_text("—")
             await expect(excluded_row.locator('[data-field="backupCount"]')).to_have_text("0")
@@ -492,6 +501,10 @@ console.log("http://127.0.0.1:"+server.port);
             assert await backup.count() == 0
             await backup_dialog.get_by_role("button", name="Close").click()
             await quick("")
+            for field in ["backupStatus", "backupEnabled"]:
+                old_label = urlencode({"columns": json.dumps({"filters": {field: ["Do not back up"]}})})
+                await page.goto(private + "/#list?tab=databases&" + old_label)
+                assert await ids() == ["database:c-medium"]
             legacy_filter = urlencode({"columns": json.dumps({"filters": {"backupState": ["Excluded"]}})})
             await page.goto(private + "/#list?tab=databases&" + legacy_filter)
             assert await ids() == ["database:c-medium"]
@@ -499,7 +512,7 @@ console.log("http://127.0.0.1:"+server.port);
             await page.reload()
             native = page.locator('[data-database-row="database:a-small"] [data-field="backupOverview"]')
             await expect(native).to_contain_text("Orin via Hermes · Daily at 03:00 SGT")
-            checks.append("Do not back up is shown in the preference and quick filter; copy status stays separate and legacy Excluded links still select the same rows")
+            checks.append("Exclude from backups is shown in the preference and quick filter; copy status stays separate and legacy Excluded links still select the same rows")
             source = records[1]
             source.update(nativeBackupOwner="Runa", nativeBackupAvailable=True, canScheduleBackup=True,
                 gardenBackupSchedule={"configured": False, "enabled": False, "time": "04:30", "nextAt": None, "running": False},

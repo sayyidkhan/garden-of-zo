@@ -130,9 +130,41 @@ test("private schedule endpoint validates settings and denies cross-site and pub
       expect((await request('{"enabled":true,"time":"04:30"}', {})).status).toBe(403);
       expect((await request('{"enabled":true,"time":"04:30"}', { ...headers, "sec-fetch-site": "cross-site" })).status).toBe(403);
       expect((await request('{"enabled":true,"time":"24:30"}', headers)).status).toBe(400);
+      for (const value of [0, -1, 1.5, true, "3", 1001]) {
+        expect((await request(JSON.stringify({ enabled: true, time: "04:30", keepCopies: value }), headers)).status).toBe(400);
+      }
       const response = await request('{"enabled":true,"time":"04:30"}', headers);
       expect(response.status).toBe(200);
       expect(await response.json()).toMatchObject({ enabled: true, time: "04:30" });
+      const limited = await request('{"keepCopies":3}', headers);
+      expect(limited.status).toBe(200);
+      expect(await limited.json()).toMatchObject({ enabled: true, time: "04:30", keepCopies: 3 });
+      await request('{"enabled":false,"time":"05:00"}', headers);
+      expect(await schedule.get()).toMatchObject({ enabled: false, time: "05:00", keepCopies: 3 });
+      await request('{"keepCopies":null}', headers);
+      expect(await schedule.get()).toMatchObject({ enabled: false, time: "05:00", keepCopies: null });
     }
+  } finally { await rm(dir, { recursive: true, force: true }); }
+});
+
+test("copy limits persist without rescheduling or deleting copies on save", async () => {
+  const dir = await mkdtemp(join(scratch, "retention-settings-"));
+  try {
+    let now = Date.parse("2026-12-02T20:00:00Z");
+    const file = join(dir, "schedule.json");
+    const schedule = createBackupSchedule(() => null, file, () => now);
+    await schedule.save({ enabled: true, time: "04:30" });
+    const original = JSON.parse(await readFile(file, "utf8"));
+    const copy = join(dir, "copy.sqlite");
+    await writeFile(copy, "saved copy");
+    now += 1000;
+    await schedule.save({ enabled: true, time: "04:30", keepCopies: 3 });
+    expect(JSON.parse(await readFile(file, "utf8")).configuredAt).toBe(original.configuredAt);
+    expect((await stat(file)).mode & 0o777).toBe(0o600);
+    expect(await readFile(copy, "utf8")).toBe("saved copy");
+    await schedule.save({ enabled: false, time: "05:00" });
+    expect((await createBackupSchedule(() => null, file).get()).keepCopies).toBe(3);
+    await expect(schedule.save({ enabled: true, time: "04:30", keepCopies: 0 })).rejects.toThrow();
+    expect((await schedule.get()).keepCopies).toBe(3);
   } finally { await rm(dir, { recursive: true, force: true }); }
 });

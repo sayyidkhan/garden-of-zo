@@ -6,13 +6,14 @@ import type { BackupResult } from "./backup-update";
 const defaultPath = join(import.meta.dir, "backup-schedule.local.json");
 const day = 86_400_000;
 const singaporeOffset = 8 * 60 * 60_000;
-type Settings = { enabled: boolean; time: string };
-type Run = { slot: number; finishedAt: number; copies: number; unchanged: number; failed: number; error?: string; failedSources: string[] };
+type Settings = { enabled: boolean; time: string; keepCopies?: number | null };
+type Run = { slot: number; finishedAt: number; copies: number; unchanged: number; failed: number; error?: string; failedSources: string[]; retentionWarnings?: string[] };
 type Saved = Settings & { configuredAt: number; last?: Run };
 export type ScheduleStatus = Settings & { running: boolean; nextAt: string | null; last?: Run; unavailable?: boolean };
 
 export function validBackupSettings(value: any): value is Settings {
-  return value && typeof value.enabled === "boolean" && typeof value.time === "string" && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value.time);
+  return value && typeof value.enabled === "boolean" && typeof value.time === "string" && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value.time) &&
+    (value.keepCopies === undefined || value.keepCopies === null || (Number.isSafeInteger(value.keepCopies) && value.keepCopies >= 1 && value.keepCopies <= 1000));
 }
 
 function dueSlot(time: string, now: number) {
@@ -39,6 +40,8 @@ async function readSchedule(path: string): Promise<Saved> {
     !Array.isArray(value.last.failedSources) || value.last.failedSources.some((source: unknown) => typeof source !== "string"))) {
     throw new Error("Invalid backup run record");
   }
+  if (value.last?.retentionWarnings !== undefined && (!Array.isArray(value.last.retentionWarnings) ||
+      value.last.retentionWarnings.some((source: unknown) => typeof source !== "string"))) throw new Error("Invalid cleanup record");
   return value;
 }
 
@@ -63,7 +66,7 @@ export function createBackupSchedule(run: () => Promise<BackupResult> | null, pa
     const slot = dueSlot(value.time, time);
     const pending = slot >= value.configuredAt && slot > (value.last?.slot ?? -1);
     const next = pending ? Math.max(time, lastAttempt + 60_000) : slot + day;
-    return { enabled: value.enabled, time: value.time, running,
+    return { enabled: value.enabled, time: value.time, keepCopies: value.keepCopies ?? null, running,
       nextAt: value.enabled && !running ? new Date(next).toISOString() : null, last: value.last };
   }
 
@@ -73,12 +76,16 @@ export function createBackupSchedule(run: () => Promise<BackupResult> | null, pa
   };
 
   const save = async (settings: Settings) => {
+    if (!validBackupSettings(settings)) throw new Error("Invalid backup settings");
     if (saving || ticking) throw new Error("Backup schedule is busy");
     saving = true;
     try {
       const previous = await readSchedule(path);
-      if (previous.enabled === settings.enabled && previous.time === settings.time) return status(previous);
-      const value = { ...previous, enabled: settings.enabled, time: settings.time, configuredAt: now() };
+      const sameSchedule = previous.enabled === settings.enabled && previous.time === settings.time;
+      const keepCopies = settings.keepCopies === undefined ? previous.keepCopies ?? null : settings.keepCopies;
+      if (sameSchedule && keepCopies === (previous.keepCopies ?? null)) return status(previous);
+      const value = { ...previous, enabled: settings.enabled, time: settings.time, keepCopies,
+        configuredAt: sameSchedule ? previous.configuredAt : now() };
       await writeSchedule(path, value);
       return status(value);
     } finally { saving = false; }
@@ -102,6 +109,7 @@ export function createBackupSchedule(run: () => Promise<BackupResult> | null, pa
         last.unchanged = (result.unchangedDatabases || 0) + result.skipped.filter(item => item.reason === "verified unchanged backup").length;
         last.failed = result.failures.length;
         last.failedSources = result.failures.map(item => item.source).filter((source): source is string => typeof source === "string");
+        if (result.retentionWarnings?.length) last.retentionWarnings = result.retentionWarnings.map(item => item.source || "Unknown database");
       } catch { last.error = "Garden could not finish the scheduled backup. Check inventory and try a manual backup."; }
       last.finishedAt = now();
       await writeSchedule(path, { ...value, last });

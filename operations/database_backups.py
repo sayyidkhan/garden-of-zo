@@ -3,6 +3,7 @@ import fcntl
 import hashlib
 import json
 import os
+import re
 import sqlite3
 import tempfile
 import time
@@ -12,6 +13,7 @@ from pathlib import Path
 
 EVIDENCE = Path(__file__).with_name("backups.local.json")
 PREFERENCES = Path(__file__).with_name("backup-preferences.local.json")
+SCHEDULE = Path(__file__).with_name("backup-schedule.local.json")
 BACKUPS = Path("/home/workspace/Data/database-backups")
 LEDGER = Path("/home/workspace/Start/pal/pal-projects/stakefolio/stakefolio-ledger")
 HERMES = Path("/root/.hermes")
@@ -24,6 +26,143 @@ NATIVE_VERIFICATION = "SHA-256 checked against app backup manifest; restore not 
 def digest(path):
     with path.open("rb") as stream:
         return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def read_copy_limit():
+    if not SCHEDULE.exists():
+        return None
+    text = SCHEDULE.read_text()
+    if len(text) > 262144:
+        raise ValueError("Invalid backup limit")
+    value = json.loads(text).get("keepCopies")
+    if value is not None and (type(value) is not int or not 1 <= value <= 1000):
+        raise ValueError("Invalid backup limit")
+    return value
+
+
+def snapshot_time(name):
+    if not re.fullmatch(r"20\d{6}T\d{6}(?:\.\d{6})?Z", name):
+        return None
+    try:
+        return datetime.strptime(name, "%Y%m%dT%H%M%S.%fZ" if "." in name else "%Y%m%dT%H%M%SZ")
+    except ValueError:
+        return None
+
+
+def remove_manifest_entry(path):
+    """Keep shared native manifests accurate for the databases still saved."""
+    manifest = path.parent / "checksums.json"
+    if manifest.exists():
+        if manifest.resolve() != manifest:
+            raise ValueError("Symlinked checksum manifest")
+        original = manifest.read_text()
+        metadata = json.loads(original)
+        if not isinstance(metadata, dict) or not isinstance(metadata.get(path.name), str) or not re.fullmatch(r"[a-fA-F0-9]{64}", metadata[path.name]):
+            raise ValueError("Unconfirmed native backup")
+        del metadata[path.name]
+        content = json.dumps(metadata, indent=2) + "\n"
+    else:
+        manifest = path.parent / "SHA256SUMS"
+        if manifest.resolve() != manifest:
+            raise ValueError("Symlinked checksum manifest")
+        original = manifest.read_text()
+        lines = original.splitlines()
+        matches = [line for line in lines if len(parts := line.split()) == 2 and parts[1].lstrip("*") == path.name]
+        if len(matches) != 1 or not re.fullmatch(r"[a-fA-F0-9]{64}", matches[0].split()[0]):
+            raise ValueError("Unconfirmed native backup")
+        content = "\n".join(line for line in lines if line != matches[0]) + "\n"
+    atomic_manifest(manifest, content)
+    return manifest, original
+
+
+def atomic_manifest(manifest, content):
+    temporary = None
+    try:
+        with tempfile.NamedTemporaryFile(mode="w", dir=manifest.parent, prefix=".retention-", delete=False) as stream:
+            temporary = Path(stream.name)
+            stream.write(content)
+        temporary.replace(manifest)
+    finally:
+        if temporary and temporary.exists():
+            temporary.unlink()
+
+
+def prune_copies(source, entry, limit):
+    """Remove only this source's dated copies after a new, verified save."""
+    if limit is None:
+        return 0
+    if type(limit) is not int or not 1 <= limit <= 1000:
+        raise ValueError("Invalid backup limit")
+    newest = Path(entry["path"])
+    if newest.resolve() != newest or not newest.is_file() or digest(newest) != entry["sha256"]:
+        raise ValueError("New backup is not verified")
+    native_root = native_backup_root(source)
+    if native_root:
+        # These canonical procedures already maintain one rolling copy. Their
+        # migration/rollback material and historical archives stay untouched.
+        if newest.parent.name in ("current-karma", "current-projects"):
+            expected = native_root / ("current-karma" if source.name == "karma.sqlite" else "current-projects") / source.name
+            if newest != expected:
+                raise ValueError("Unexpected rolling backup")
+            return 0
+        if newest.parent.parent != native_root or newest.name != source.name:
+            raise ValueError("Unexpected native backup")
+        locations = [(native_root, None, source.name)]
+        stamp = newest.parent.name
+    else:
+        root, key, filename = garden_snapshot_location(source)
+        if newest.parent.parent.parent != root or newest.parent.name != key or newest.name != filename:
+            raise ValueError("Unexpected Garden backup")
+        locations = [(root, key, filename)]
+        former_sources = {
+            Path("/home/workspace/Start/garden-of-zo/zo-order-tracker/zorder-data/zorder.sqlite"): Path("/home/workspace/Data/zorder/zorder.sqlite"),
+            Path("/home/workspace/hackathon/itachiscrow/.zo-data/usage.sqlite"): Path("/home/workspace/Github/itachiscrow/.zo-data/usage.sqlite")
+        }
+        if source in former_sources:
+            locations.append(garden_snapshot_location(former_sources[source]))
+        stamp = newest.parent.parent.name
+    saved_at = snapshot_time(stamp)
+    if saved_at is None:
+        raise ValueError("Unexpected backup date")
+    candidates = []
+    for root, key, filename in locations:
+        folders = list(root.iterdir()) if root.exists() else []
+        if len(folders) > 10000:
+            raise ValueError("Too many backup folders to prune safely")
+        for folder in folders:
+            date = snapshot_time(folder.name)
+            if date is None or date > saved_at:
+                continue
+            path = folder / key / filename if key else folder / filename
+            if path == newest or path.resolve() != path or not path.is_file():
+                continue
+            if key is None and not ((folder / "checksums.json").is_file() or (folder / "SHA256SUMS").is_file()):
+                continue
+            candidates.append((date, str(path), path))
+    candidates.sort(reverse=True)
+    removed = 0
+    for _, _, path in candidates[limit - 1:]:
+        # Recheck the replacement before each deletion. A failed or changed
+        # replacement must never cost an older recovery copy.
+        if newest.resolve() != newest or digest(newest) != entry["sha256"]:
+            raise ValueError("Replacement backup changed; cleanup stopped")
+        if path.resolve() != path:
+            continue
+        manifest_change = remove_manifest_entry(path) if native_root else None
+        try:
+            path.unlink()
+        except Exception:
+            if manifest_change:
+                atomic_manifest(*manifest_change)
+            raise
+        removed += 1
+        if not native_root:
+            try:
+                path.parent.rmdir()
+                path.parent.parent.rmdir()
+            except OSError:
+                pass
+    return removed
 
 
 def garden_snapshot_location(source):
@@ -154,13 +293,24 @@ def verified_evidence(source, entries):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Create private database-only snapshots and test isolated SQLite restores. No pruning, service changes or off-host upload.")
-    parser.add_argument("--inventory", required=True, type=Path, help="Private Garden inventory JSON; only application and agent-runtime SQLite files are selected")
+    parser = argparse.ArgumentParser(description="Create verified local database snapshots and enforce the configured copy limit after a successful new save.")
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--inventory", type=Path, help="Private Garden inventory JSON")
+    mode.add_argument("--retain-native", type=Path, help="Apply the limit after a fixed native backup procedure succeeds")
+    parser.add_argument("--since", type=float, default=0)
     parser.add_argument("--dry-run", action="store_true", help="Report decisions without creating backups or changing evidence")
     parser.add_argument("--refresh-existing", action="store_true", help="Explicitly create fresh Garden snapshots; verified app-managed backups are still reused")
     parser.add_argument("--scheduled", action="store_true", help="Check all selected sources and reuse restore-tested snapshots with matching content")
     args = parser.parse_args()
     os.umask(0o077)
+    if args.retain_native:
+        if native_backup_root(args.retain_native) is None or args.since <= 0:
+            raise ValueError("Unsupported native backup")
+        entry = native_backup(args.retain_native)
+        if not entry or entry["lastAt"] < args.since - 1 or entry["lastAt"] > time.time() + 60:
+            raise ValueError("No newly verified native backup")
+        print(json.dumps({"prunedCopies": prune_copies(args.retain_native, entry, read_copy_limit())}))
+        return
     if args.dry_run:
         run(args)
     else:
@@ -194,6 +344,7 @@ def run(args):
     if snapshot.get("coverage", {}).get("backupOwnersComplete") is False:
         raise ValueError("Backup owner reports are unavailable")
     exclusions = excluded_databases()
+    copy_limit = read_copy_limit()
     entries = json.loads(EVIDENCE.read_text()) if EVIDENCE.exists() else {}
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S.%fZ")
     scheduled = getattr(args, "scheduled", False)
@@ -201,6 +352,7 @@ def run(args):
     skipped = []
     planned = []
     completed = 0
+    newly_saved = []
     for row in snapshot["databases"]:
         if row.get("backupExcluded") or row.get("id", "database:" + row["path"]) in exclusions:
             skipped.append({"source": row["path"], "reason": "excluded by owner"})
@@ -247,6 +399,7 @@ def run(args):
                 skipped.append({"source": str(source), "reason": "verified unchanged backup"})
                 continue
             completed += 1
+            newly_saved.append((source, entry))
         except Exception as error:
             failures.append({"source": str(source), "error": type(error).__name__})
     if not args.dry_run:
@@ -260,8 +413,16 @@ def run(args):
         temporary.write_text(json.dumps(entries, indent=2) + "\n")
         temporary.chmod(0o600)
         temporary.replace(EVIDENCE)
-    print(json.dumps({"verifiedDatabases": completed, "skipped": skipped, "planned": planned,
-                      "failures": failures, "dryRun": args.dry_run, "offHost": False}))
+    result = {"verifiedDatabases": completed, "skipped": skipped, "planned": planned,
+              "failures": failures, "dryRun": args.dry_run, "offHost": False}
+    if copy_limit is not None and not args.dry_run:
+        result.update(prunedCopies=0, retentionWarnings=[])
+        for source, entry in newly_saved:
+            try:
+                result["prunedCopies"] += prune_copies(source, entry, copy_limit)
+            except Exception:
+                result["retentionWarnings"].append({"source": str(source), "error": "Backup saved, but older copies could not be removed. Check the backup folder permissions and verification evidence."})
+    print(json.dumps(result))
     if failures:
         raise SystemExit(1)
 

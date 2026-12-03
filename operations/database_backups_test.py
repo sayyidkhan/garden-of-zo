@@ -15,6 +15,10 @@ spec.loader.exec_module(module)
 
 
 class DatabaseBackupsTest(unittest.TestCase):
+    def setUp(self):
+        directory = self.enterContext(tempfile.TemporaryDirectory())
+        self.enterContext(patch.object(module, "SCHEDULE", Path(directory) / "schedule.json"))
+
     def test_owner_exclusions_skip_even_with_stale_inventory_and_explicit_refresh(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

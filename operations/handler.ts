@@ -9,11 +9,14 @@ import { backupPreferences, createBackupPreferences } from "./backup-preferences
 import { createBackupSchedule, validBackupSettings } from "./backup-schedule";
 import { nativeBackupCommand } from "./native-backups";
 import { createOwnerBackupSchedules } from "./owner-backup-schedules";
+import { backupCopyDeletionCapability, createBackupCopyDelete, BackupCopyDeleteError } from "./backup-copy-delete";
+import { annotateCloudBackups } from "./cloud-backups";
+import { createGuidanceBackups } from "./guidance-backups";
 
 const validBackupId = (id: unknown): id is string =>
   typeof id === "string" && id.length > "database:".length && id.length <= 4096 && id.startsWith("database:");
 
-export function createOperationsHandler(config: RouterConfig, catalog: RouterConfig[], prewarm = false, syncTasks = createTaskListSync(), backupUpdate: Pick<ReturnType<typeof createBackupUpdate>, "start" | "status"> & Partial<Pick<ReturnType<typeof createBackupUpdate>, "runScheduled">> = createBackupUpdate(() => collectInventory(catalog)), preferences = createBackupPreferences(), scheduleOverride?: ReturnType<typeof createBackupSchedule>) {
+export function createOperationsHandler(config: RouterConfig, catalog: RouterConfig[], prewarm = false, syncTasks = createTaskListSync(), backupUpdate: Pick<ReturnType<typeof createBackupUpdate>, "start" | "status"> & Partial<Pick<ReturnType<typeof createBackupUpdate>, "runScheduled" | "retryCloud">> = createBackupUpdate(() => collectInventory(catalog)), preferences = createBackupPreferences(), scheduleOverride?: ReturnType<typeof createBackupSchedule>, copyDeletion = createBackupCopyDelete(() => collectInventory(catalog)), guidance = createGuidanceBackups()) {
   let snapshot = createSnapshotCache(() => collectInventory(catalog));
   let savingBackupPreference = false;
   const schedule = scheduleOverride ?? createBackupSchedule(() =>
@@ -23,7 +26,8 @@ export function createOperationsHandler(config: RouterConfig, catalog: RouterCon
   if (prewarm && config.access === "private") {
     void snapshot().catch(() => {});
     const tick = () => {
-      void schedule.tick().then(() => ownerSchedules.tick()).catch(() =>
+      void guidance.start(true).catch(() => console.error("Garden could not check the workspace guidance backup."));
+      void schedule.tick().then(() => ownerSchedules.tick()).then(() => backupUpdate.retryCloud?.()).catch(() =>
         console.error("Garden could not read or save its backup schedule."));
     };
     tick();
@@ -35,6 +39,52 @@ export function createOperationsHandler(config: RouterConfig, catalog: RouterCon
       "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; frame-ancestors 'self'; base-uri 'none'; form-action 'none'" };
     if (config.access !== "private") return new Response("Not found", { status: 404, headers });
     const url = new URL(request.url);
+    if (url.pathname === "/operations/api/guidance-backup") {
+      if (!["GET", "POST"].includes(request.method)) return new Response("Method not allowed", { status: 405, headers: { ...headers, allow: "GET, POST" } });
+      const origin = request.headers.get("origin");
+      if ((origin && ![new URL(config.gatewayUrl).origin, url.origin].includes(origin)) ||
+          ["cross-site", "same-site"].includes(request.headers.get("sec-fetch-site") || "") ||
+          (request.method === "POST" && request.headers.get("x-garden-action") !== "backup-workspace-guidance")) {
+        return Response.json({ error: "Check this backup from private Garden." }, { status: 403, headers });
+      }
+      if (request.method === "POST") {
+        // Fixed source allowlist; request bodies never select paths or a Drive destination.
+        try { void guidance.start().catch(() => {}); }
+        catch { return Response.json({ error: "Wait a minute before checking again." }, { status: 429, headers }); }
+      }
+      return Response.json(await guidance.status(), { status: request.method === "POST" ? 202 : 200, headers });
+    }
+    if (url.pathname === "/operations/api/backups/delete") {
+      if (!["GET", "POST"].includes(request.method)) return new Response("Method not allowed", { status: 405, headers: { ...headers, allow: "GET, POST" } });
+      const origin = request.headers.get("origin");
+      if ((origin && ![new URL(config.gatewayUrl).origin, url.origin].includes(origin)) ||
+          ["cross-site", "same-site"].includes(request.headers.get("sec-fetch-site") || "") ||
+          (request.method === "POST" && request.headers.get("x-garden-action") !== "delete-backup-copy")) {
+        return Response.json({ error: "Delete copies from private Garden." }, { status: 403, headers });
+      }
+      if (savingBackupPreference || backupUpdate.status().running) return Response.json({ error: "Wait for the current backup or settings change to finish." }, { status: 409, headers });
+      let body;
+      try {
+        if (request.method === "GET") body = { databaseId: url.searchParams.get("database"), copyId: url.searchParams.get("copy") };
+        else {
+          if (Number(request.headers.get("content-length")) > 16384) throw new Error();
+          const text = await request.text();
+          if (text.length > 16384) throw new Error();
+          body = JSON.parse(text);
+          if (typeof body.token !== "string" || body.token.length > 128) throw new Error();
+        }
+        if (!validBackupId(body.databaseId) || !validBackupId(body.copyId)) throw new Error();
+      } catch { return Response.json({ error: "Choose a saved copy and confirm its deletion." }, { status: 400, headers }); }
+      if (savingBackupPreference || backupUpdate.status().running) return Response.json({ error: "Wait for the current backup or settings change to finish." }, { status: 409, headers });
+      if (request.method === "POST") savingBackupPreference = true;
+      try {
+        const result = request.method === "GET" ? await copyDeletion.preview(body.databaseId, body.copyId) : await copyDeletion.delete(body.databaseId, body.copyId, body.token);
+        if (request.method === "POST") snapshot = createSnapshotCache(() => collectInventory(catalog));
+        return Response.json(result, { headers });
+      } catch (error) {
+        return Response.json({ error: error instanceof BackupCopyDeleteError ? error.message : "The copy could not be deleted. Refresh Garden and try again." }, { status: error instanceof BackupCopyDeleteError ? error.status : 409, headers });
+      } finally { if (request.method === "POST") savingBackupPreference = false; }
+    }
     if (url.pathname === "/operations/api/backups/schedule") {
       if (!["GET", "POST"].includes(request.method)) {
         return new Response("Method not allowed", { status: 405, headers: { ...headers, allow: "GET, POST" } });
@@ -69,13 +119,21 @@ export function createOperationsHandler(config: RouterConfig, catalog: RouterCon
         const text = await request.text();
         if (text.length > 1024) throw new Error();
         settings = JSON.parse(text);
+        if (!databaseId && settings && Object.keys(settings).length === 1 && Object.hasOwn(settings, "keepCopies")) {
+          const current = await schedule.get();
+          if (current.unavailable) throw new Error();
+          settings = { enabled: current.enabled, time: current.time, keepCopies: settings.keepCopies };
+        }
         if (!validBackupSettings(settings)) throw new Error();
+        if (databaseId && settings.keepCopies !== undefined) throw new Error();
       } catch { return Response.json({ error: "Choose a daily time in Singapore time." }, { status: 400, headers }); }
       if (request.method === "POST" && (savingBackupPreference || backupUpdate.status().running)) {
         return Response.json({ error: "Wait for the current backup or preference save to finish." }, { status: 409, headers });
       }
+      savingBackupPreference = true;
       try { return Response.json(databaseId ? await ownerSchedules.save(databaseId, settings) : await schedule.save(settings), { headers }); }
       catch { return Response.json({ error: "The schedule could not be saved. Try again after the current check finishes." }, { status: 409, headers }); }
+      finally { savingBackupPreference = false; }
     }
     if (url.pathname === "/operations/api/backups/preference") {
       if (request.method !== "POST") return new Response("Method not allowed", { status: 405, headers });
@@ -191,9 +249,11 @@ export function createOperationsHandler(config: RouterConfig, catalog: RouterCon
         const inventory = await snapshot(url.searchParams.get("fresh") === "1");
         const databases = await Promise.all(inventory.databases.map(async row => ({ ...row,
           nativeBackupAvailable: Boolean(nativeBackupCommand(row)),
+          backupCopies: (row.backupCopies || []).map(copy => ({ ...copy, deletion: backupCopyDeletionCapability(row, copy) })),
           viewerKey: createHash("sha256").update(row.id).digest("hex").slice(0, 24), viewer: await databaseViewerCapability(row) })));
         await ownerSchedules.annotate(databases);
-        return Response.json({ ...inventory, databases, backupSchedule: await schedule.get() }, { headers });
+        const cloudBackup = await annotateCloudBackups({ ...inventory, databases });
+        return Response.json({ ...inventory, databases, backupSchedule: await schedule.get(), cloudBackup, fileBackups: [await guidance.status()] }, { headers });
       }
       catch { return Response.json({ error: "Inventory unavailable; check the private gateway logs." }, { status: 503, headers }); }
     }

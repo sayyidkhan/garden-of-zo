@@ -410,7 +410,7 @@ export async function collectInventory(configs: RouterConfig[], discover = disco
       apps: "Listed catalogue apps, matching the public Apps filter. Compatibility aliases and hidden tools are excluded; their managed services remain under Services. Garden itself is represented by zo-platform under Services.",
       services: "Live supervisor configuration and process state. Running does not prove application health.",
       agents: "Kingdom of PAL manifests; permissions and enabled flags are declarations, not runtime enforcement checks.",
-      backups: "Private local database snapshots: recorded SHA-256 checksums are rechecked during discovery. Garden snapshots have passed isolated SQLite restore integrity and table-count checks. Older Runa manifests indicate copies only. No off-host protection or full application recovery is established.",
+      backups: "Private local database snapshots: recorded SHA-256 checksums are rechecked during discovery. Garden snapshots have passed isolated SQLite restore integrity and table-count checks. Older Runa manifests indicate copies only. Google Drive redundancy is reported separately for checksum-matched cloud copies; full application recovery is not established.",
       workflows: "Registered PAL workflows and Zo Scheduled Tasks. Task run history is shown only where available." } };
 }
 

@@ -2,17 +2,21 @@ import { mkdir, mkdtemp, writeFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { supportsGardenBackup } from "./backup-owners";
 import { gardenManagesNativeBackup, nativeBackupCommand, runNativeBackup } from "./native-backups";
+import { cloudEnabled, syncCloudBackups } from "./cloud-backups";
 
 export type BackupResult = {
   verifiedDatabases: number;
   unchangedDatabases?: number;
+  cloud?: { uploaded?: number; unchanged?: number; failed?: number; disabled?: boolean; error?: string; cleanupWarnings?: number };
+  prunedCopies?: number;
+  retentionWarnings?: { source?: string; error?: string }[];
   skipped: { source?: string; reason?: string }[];
   failures: { source?: string; error?: string }[];
 };
 type BackupScope = string | string[];
 type State = { running: boolean; result?: BackupResult; error?: string; databaseId?: string; databaseIds?: string[] };
 
-export async function runBackupUpdate(inventory: any, scope?: BackupScope, scheduled = false, nativeRun = runNativeBackup): Promise<BackupResult> {
+export async function runBackupUpdate(inventory: any, scope?: BackupScope, scheduled = false, nativeRun: (row: any) => Promise<boolean | { unchanged: boolean; prunedCopies?: number; retentionWarnings?: { source?: string; error?: string }[] }> = runNativeBackup): Promise<BackupResult> {
   if (inventory.stale || !inventory.coverage?.databases?.complete) throw new Error("Incomplete inventory");
   if (inventory.coverage.backupOwnersComplete === false) throw new Error("Backup owner reports are unavailable");
   const skipped: BackupResult["skipped"] = [];
@@ -32,9 +36,14 @@ export async function runBackupUpdate(inventory: any, scope?: BackupScope, sched
   const nativeResult: BackupResult = { verifiedDatabases: 0, unchangedDatabases: 0, skipped, failures: [] };
   for (const row of databases.filter((row: any) => row.nativeBackupOwner)) {
     try {
-      const unchanged = await nativeRun(row);
+      const result = await nativeRun(row);
+      const unchanged = typeof result === "boolean" ? result : result.unchanged;
       if (unchanged) nativeResult.unchangedDatabases!++;
       else nativeResult.verifiedDatabases++;
+      if (typeof result !== "boolean") {
+        if (result.prunedCopies) nativeResult.prunedCopies = (nativeResult.prunedCopies || 0) + result.prunedCopies;
+        if (result.retentionWarnings?.length) nativeResult.retentionWarnings = [...nativeResult.retentionWarnings || [], ...result.retentionWarnings];
+      }
     } catch {
       nativeResult.failures.push({ source: row.path, error: "The owner's backup procedure failed. Check its backup tool and retry." });
     }
@@ -58,16 +67,34 @@ export async function runBackupUpdate(inventory: any, scope?: BackupScope, sched
       if (!Number.isInteger(result.verifiedDatabases) || !Array.isArray(result.skipped) || !Array.isArray(result.failures)) throw new Error("Invalid backup report");
       return { verifiedDatabases: result.verifiedDatabases + nativeResult.verifiedDatabases,
         unchangedDatabases: nativeResult.unchangedDatabases,
+        prunedCopies: (result.prunedCopies || 0) + (nativeResult.prunedCopies || 0),
+        retentionWarnings: [...result.retentionWarnings || [], ...nativeResult.retentionWarnings || []],
         skipped: [...skipped, ...result.skipped], failures: [...nativeResult.failures, ...result.failures] };
     } finally { clearTimeout(timeout); }
   } finally { await rm(folder, { recursive: true, force: true }); }
 }
 
-export function createBackupUpdate(collect: () => Promise<any>, run = runBackupUpdate, now = Date.now) {
+async function runBackupWithCloud(inventory: any, scope?: BackupScope, scheduled = false) {
+  const result = await runBackupUpdate(inventory, scope, scheduled);
+  result.cloud = await syncCloudBackups(inventory, scope);
+  return result;
+}
+
+export function createBackupUpdate(collect: () => Promise<any>, run = runBackupWithCloud, now = Date.now) {
   let state: State = { running: false };
   let finishedAt = -Infinity;
   let scheduledRunning = false;
+  let lastCloudAttempt = -Infinity;
   return {
+    retryCloud: async () => {
+      if (scheduledRunning || state.running || now() - lastCloudAttempt < 600_000 || !await cloudEnabled()) return;
+      // Recheck after the asynchronous configuration read.
+      if (scheduledRunning || state.running) return;
+      lastCloudAttempt = now();
+      scheduledRunning = true;
+      try { await syncCloudBackups(await collect(), undefined, true); }
+      finally { scheduledRunning = false; }
+    },
     status: () => scheduledRunning ? { running: true } : state,
     runScheduled: (databaseId?: string) => {
       if (scheduledRunning || state.running) return null;
