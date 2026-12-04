@@ -38,7 +38,6 @@ export async function runNativeBackup(row: Record<string, any>) {
     const unchanged = output.split("\n").some(line => {
       try { return JSON.parse(line).status === "unchanged"; } catch { return false; }
     });
-    if (unchanged) return true;
     let cleanupTimer: ReturnType<typeof setTimeout> | undefined;
     try {
       const cleanup = Bun.spawn(["python3", join(import.meta.dir, "database_backups.py"), "--retain-native", row.path, "--since", String(startedAt)], {
@@ -49,9 +48,9 @@ export async function runNativeBackup(row: Record<string, any>) {
       if (code !== 0) throw new Error();
       const result = JSON.parse(text);
       if (!Number.isSafeInteger(result.prunedCopies) || result.prunedCopies < 0) throw new Error();
-      return { unchanged: false, prunedCopies: result.prunedCopies };
+      return { unchanged, prunedCopies: result.prunedCopies };
     } catch {
-      return { unchanged: false, retentionWarnings: [{ source: row.path, error: "Backup saved, but older copies could not be removed. Check backup permissions and verification evidence." }] };
+      return { unchanged, retentionWarnings: [{ source: row.path, error: "Backup verified, but older copies could not be removed. Check backup permissions and verification evidence." }] };
     } finally { if (cleanupTimer) clearTimeout(cleanupTimer); }
   } finally { clearTimeout(timeout); }
 }

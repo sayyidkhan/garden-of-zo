@@ -59,7 +59,7 @@ class CloudBackupTests(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.root = Path(self.tmp.name)
         self.patches = []
-        for obj, name, value in [(cloud, "STATE", self.root / "cloud.json"), (cloud, "PENDING", self.root / "pending"),
+        for obj, name, value in [(cloud, "SETTINGS", self.root / "settings.json"), (cloud, "STATE", self.root / "cloud.json"), (cloud, "PENDING", self.root / "pending"),
                 (local, "BACKUPS", self.root / "backups"), (local, "LEDGER", self.root / "ledger"),
                 (local, "EVIDENCE", self.root / "evidence.json"), (local, "PREFERENCES", self.root / "preferences.json"),
                 (local, "SCHEDULE", self.root / "schedule.json"), (local, "SOURCE_ROOTS", (self.root,))]:
@@ -191,23 +191,84 @@ class CloudBackupTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             cloud.private_file({"id": "x", "shared": True, "parents": ["folder"], "owners": [{"emailAddress": cloud.ACCOUNT}]}, "folder")
 
+    def test_approved_shared_destination_can_upload_and_verify_unchanged_copies(self):
+        cloud.SETTINGS.write_text(json.dumps({"allowedSharingEmails": ["secondary@example.test"]}))
+        get = self.drive.get
+        def shared_get(key):
+            return {**get(key), "shared": True, "permissions": [
+                {"type": "user", "role": "owner", "emailAddress": cloud.ACCOUNT},
+                {"type": "user", "role": "writer", "emailAddress": "secondary@example.test"}]}
+        with patch.object(self.drive, "get", side_effect=shared_get):
+            self.assertEqual(self.run_sync()["uploaded"], 1)
+            self.assertEqual(self.run_sync()["unchanged"], 1)
+        self.assertEqual(self.drive.uploads, 1)
+
+    def test_only_explicitly_approved_users_can_share_an_owned_backup(self):
+        cloud.SETTINGS.write_text(json.dumps({"allowedSharingEmails": ["secondary@example.test"]}))
+        owner = {"type": "user", "role": "owner", "emailAddress": cloud.ACCOUNT}
+        writer = {"type": "user", "role": "writer", "emailAddress": "secondary@example.test"}
+        meta = {"id": "x", "shared": True, "parents": ["folder"],
+                "owners": [{"emailAddress": cloud.ACCOUNT}], "permissions": [owner, writer]}
+        cloud.private_file(meta, "folder")
+        for permission in [{**writer, "emailAddress": "stranger@example.test"},
+                           {"type": "anyone", "role": "reader"},
+                           {"type": "domain", "role": "reader", "domain": "example.test"},
+                           {**writer, "type": "group"}, {**writer, "role": "owner"}]:
+            with self.subTest(permission=permission), self.assertRaises(ValueError):
+                cloud.private_file({**meta, "permissions": [owner, permission]}, "folder")
+        for changes in [{"permissions": []}, {"permissions": [owner]},
+                        {"owners": [{"emailAddress": "other-owner@example.test"}]}, {"parents": ["other"]}]:
+            with self.subTest(changes=changes), self.assertRaises(ValueError):
+                cloud.private_file({**meta, **changes}, "folder")
+        for setting in ["secondary@example.test", [True], ["UPPER@example.test"], ["invalid"]]:
+            cloud.SETTINGS.write_text(json.dumps({"allowedSharingEmails": setting}))
+            with self.assertRaises(ValueError): cloud.private_file(meta, "folder")
+
     def test_response_parser_handles_literals_and_refuses_tool_errors(self):
         payload = {"result": {"content": [{"type": "text", "text": "exports={} os=[] ret={'ok': True, 'value': None} stash_id=None t={}"}]}}
         self.assertEqual(cloud.parse_response(payload), {"ok": True, "value": None})
         with self.assertRaises(ValueError): cloud.parse_response({"result": {"isError": True}})
 
-    def test_keep_all_and_setting_change_do_not_prune_existing(self):
+    def test_keep_all_then_lower_limit_prunes_after_unchanged_verification(self):
         self.run_sync()
         local.SCHEDULE.write_text(json.dumps({"keepCopies": None}))
         self.new_copy("20261202T000000Z", "changed")
         self.run_sync()
         self.assertEqual(self.drive.trashed, [])
         local.SCHEDULE.write_text(json.dumps({"keepCopies": 1}))
-        self.run_sync()
         self.assertEqual(self.drive.trashed, [])
+        uploads = self.drive.uploads
+        self.assertEqual(self.run_sync()["unchanged"], 1)
+        self.assertEqual(self.drive.uploads, uploads)
+        self.assertEqual(self.drive.trashed, ["copy_1"])
 
     def test_slug_is_lowercase_and_collisions_are_disambiguated_by_source_hash(self):
         self.assertEqual(cloud.slug("My Project / State.DB"), "my_project_state_db")
+
+    def test_unchanged_cloud_check_keeps_newest_three_without_uploading(self):
+        local.SCHEDULE.write_text(json.dumps({"keepCopies": None}))
+        self.run_sync()
+        for day in range(2, 6):
+            self.new_copy(f"2026120{day}T000000Z", str(day))
+            self.run_sync()
+        local.SCHEDULE.write_text(json.dumps({"keepCopies": 3}))
+        self.assertEqual(self.run_sync()["unchanged"], 1)
+        self.assertEqual(self.drive.uploads, 5)
+        self.assertEqual(self.drive.trashed, ["copy_2", "copy_1"])
+        self.assertEqual(len(self.state["sources"][str(self.source)]["copies"]), 3)
+
+    def test_unchanged_check_retries_failed_cleanup_without_another_upload(self):
+        local.SCHEDULE.write_text(json.dumps({"keepCopies": None}))
+        self.run_sync()
+        self.new_copy("20261202T000000Z", "changed")
+        self.run_sync()
+        local.SCHEDULE.write_text(json.dumps({"keepCopies": 1}))
+        with patch.object(self.drive, "trash", side_effect=OSError("offline")):
+            self.assertEqual(self.run_sync()["cleanupWarnings"], 1)
+        self.assertEqual(self.drive.trashed, [])
+        self.assertEqual(self.run_sync()["cleanupWarnings"], 0)
+        self.assertEqual(self.drive.trashed, ["copy_1"])
+        self.assertEqual(self.drive.uploads, 2)
 
     def test_unknown_upload_outcome_is_reconciled_without_duplicate(self):
         upload = self.drive.upload

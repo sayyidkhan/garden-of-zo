@@ -20,6 +20,13 @@ console.log('http://127.0.0.1:'+server.port);
            'status': 'Saved to Drive', 'checkedAt': now, 'savedAt': now - 86400, 'copies': 2,
            'keepCopies': 30, 'files': 7, 'bytes': 15360, 'cloudCopies': 2, 'cloudId': 'fixture_guidance_id',
            'schedule': 'Daily at 04:45 SGT · save only changes', 'lastResult': 'Checked — no changes'}
+    row.update(archiveName='fixture-backup.zip', fileNames=['AGENTS.md', 'agent-runtime/README.md'],
+               cloudVerifiedAt=now, folderId='fixture_folder_id')
+    row['records'] = [{'name': name, 'savedAt': now - index * 2 * 86400, 'bytes': 15360, 'files': 2,
+                       'localStatus': 'Verified', 'cloudStatus': 'Previously verified' if index else 'Verified',
+                       'cloudVerifiedAt': now - index * 27 * 3600, 'cloudId': None if index else 'fixture_guidance_' + str(index),
+                       'items': [{'path': 'AGENTS.md', 'bytes': 1024}, {'path': 'agent-runtime/README.md', 'bytes': 256}]}
+                      for index, name in enumerate(['fixture-backup.zip', 'older-backup.zip'])]
     data = {'observedAt': datetime.now(timezone.utc).isoformat(), 'stale': False,
             'apps': [], 'agents': [], 'services': [], 'workflows': [], 'databases': [], 'issues': [],
             'fileBackups': [row], 'coverage': {'databases': {'complete': True}, 'automations': {'status': 'snapshot'}}}
@@ -39,13 +46,50 @@ console.log('http://127.0.0.1:'+server.port);
             page.on('pageerror', lambda error: errors.append(str(error)))
             await page.route('**/operations/api/inventory*', lambda route: route.fulfill(json=data))
             await page.route('**/operations/api/guidance-backup', action)
-            for width in [1440, 390, 320]:
+            for width in [1440, 837, 390, 320]:
                 await page.set_viewport_size({'width': width, 'height': 900})
                 await page.goto(url + '/#list?tab=fileBackups')
                 await expect(page.locator('#rows')).to_contain_text('Workspace guidance backup')
                 await expect(page.locator('#rows')).to_contain_text('Checked — no changes')
                 await expect(page.locator('#rows')).to_contain_text('Saved to Drive')
+                await expect(page.locator('#rows [data-label="Schedule"]')).to_have_text(row['schedule'])
+                await expect(page.locator('#rows [data-label="Size"]')).to_contain_text('15 KB')
+                await expect(page.locator('#rows [data-label="Size"] span')).to_have_attribute('title', '15,360 bytes')
+                if width == 1440:
+                    await page.get_by_role('button', name='Sort and filter Size', exact=True).click()
+                    await expect(page.locator('#column-menu')).to_contain_text('15 KB')
+                    await page.keyboard.press('Escape')
+                await expect(page.locator('#rows [data-label="Backup"]')).not_to_contain_text('Daily at')
+                await expect(page.locator('#rows [data-label="Backup"] .guidance-actions .copy-row')).to_have_count(3)
+                await expect(page.locator('.guidance-actions svg')).to_have_count(3)
+                await page.get_by_role('link', name='Open ZIP in Drive').focus()
+                await expect(page.get_by_role('tooltip')).to_have_text('Open ZIP in Drive')
+                await expect(page.locator('#rows [data-label="Actions"]')).to_have_count(0)
                 await expect(page.get_by_role('link', name='Open ZIP in Drive')).to_have_attribute('href', 'https://drive.google.com/file/d/fixture_guidance_id/view')
+                await page.get_by_role('button', name='View backup records', exact=True).click()
+                dialog = page.locator('#guidance-info-dialog')
+                await expect(dialog).to_be_visible()
+                await expect(dialog).to_contain_text('fixture-backup.zip')
+                await expect(dialog.locator('[data-backup-record]')).to_have_count(2)
+                await expect(dialog).to_contain_text('older-backup.zip')
+                await expect(dialog.get_by_role('link', name='Open ZIP in Drive', exact=True)).to_have_count(1)
+                await expect(dialog.locator('[data-backup-record]').nth(1)).to_contain_text('Previously verified')
+                await expect(dialog.locator('[data-backup-record]').nth(1)).to_contain_text('Last checked')
+                assert 'needs recheck' not in await dialog.inner_text()
+                await expect(dialog.get_by_role('link', name='Open backup folder in Drive')).to_have_attribute('href', 'https://drive.google.com/drive/folders/fixture_folder_id')
+                await dialog.get_by_role('button', name='View files', exact=False).first.click()
+                await expect(dialog.locator('.guidance-file-records').first.locator('tbody tr')).to_have_count(2)
+                await expect(dialog.locator('.guidance-file-records').first).to_contain_text('agent-runtime/README.md')
+                await expect(dialog.locator('.guidance-file-records').first).to_contain_text('256 B')
+                panel = dialog.locator('.guidance-expanded:not([hidden])')
+                assert await panel.locator('.guidance-files-panel').evaluate('(e) => e.clientWidth > e.closest("dialog").clientWidth * .75')
+                await expect(dialog.get_by_role('button', name='Hide files', exact=False)).to_have_attribute('aria-expanded', 'true')
+                await dialog.get_by_role('button', name='Hide files', exact=False).click()
+                await expect(panel).to_have_count(0)
+                assert await dialog.evaluate('e => e.scrollWidth <= e.clientWidth + 1')
+                await page.keyboard.press('Escape')
+                await expect(page.get_by_role('button', name='View backup records', exact=True)).to_be_focused()
+                assert not calls, calls
                 assert await page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1')
                 await page.screenshot(path=root / '_scratch' / ('guidance-backups-' + str(width) + '.png'), full_page=True)
             await page.get_by_role('button', name='Check backup now', exact=True).click()

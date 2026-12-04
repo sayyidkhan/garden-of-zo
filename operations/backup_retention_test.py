@@ -106,19 +106,23 @@ class RetentionTest(unittest.TestCase):
             b.run(argparse.Namespace(inventory=inventory, dry_run=dry, scheduled=scheduled, refresh_existing=True))
             return json.loads(output.getvalue())
 
-    def test_manual_and_scheduled_new_copies_slide_but_unchanged_dry_and_failures_do_not(self):
+    def test_successful_checks_slide_without_duplicate_copies_but_dry_and_failures_do_not(self):
         self.run_backup(); self.run_backup()
         entries = list(b.BACKUPS.glob("*/*/live.sqlite"))
         self.assertEqual(len(entries), 2)
         b.SCHEDULE.write_text(json.dumps({"keepCopies": 1}))
         self.run_backup(dry=True)
-        self.run_backup(scheduled=True)
         self.assertTrue(all(p.exists() for p in entries))
         with patch.object(b, "backup_database", side_effect=ValueError("failed verification")):
             with self.assertRaises(SystemExit): self.run_backup()
         self.assertTrue(all(p.exists() for p in entries))
-        result = self.run_backup()
-        self.assertEqual(result["prunedCopies"], 2)
+        prior = json.loads(b.EVIDENCE.read_text())[str(self.source)]
+        result = self.run_backup(scheduled=True)
+        self.assertEqual(result["prunedCopies"], 1)
+        self.assertEqual(result["verifiedDatabases"], 0)
+        kept = json.loads(b.EVIDENCE.read_text())[str(self.source)]
+        self.assertEqual(kept["path"], prior["path"])
+        self.assertEqual(kept["lastAt"], prior["lastAt"])
         self.assertEqual(len(list(b.BACKUPS.glob("*/*/live.sqlite"))), 1)
         with sqlite3.connect(self.source) as db: db.execute("INSERT INTO example VALUES (2)")
         result = self.run_backup(scheduled=True)
@@ -146,6 +150,18 @@ class RetentionTest(unittest.TestCase):
             b.prune_copies(source, {"path": str(newest), "sha256": b.digest(newest)}, 1)
         self.assertTrue(old.exists())
         self.assertEqual(manifest.read_text(), original)
+
+    def test_unchanged_check_keeps_newest_three_and_respects_exclusion(self):
+        for _ in range(5): self.run_backup()
+        paths = sorted(b.BACKUPS.glob("*/*/live.sqlite"))
+        b.SCHEDULE.write_text(json.dumps({"keepCopies": 3}))
+        b.PREFERENCES.write_text(json.dumps({"excluded": ["database:" + str(self.source)]}))
+        self.run_backup(scheduled=True)
+        self.assertTrue(all(p.exists() for p in paths))
+        b.PREFERENCES.write_text(json.dumps({"excluded": []}))
+        result = self.run_backup(scheduled=True)
+        self.assertEqual(result["prunedCopies"], 2)
+        self.assertEqual(sorted(b.BACKUPS.glob("*/*/live.sqlite")), paths[-3:])
 
     def test_native_cli_checks_new_evidence_before_pruning(self):
         source = b.HERMES / "profiles/runa/state.db"

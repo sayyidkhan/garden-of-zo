@@ -29,6 +29,7 @@ class GuidanceBackupsTests(unittest.TestCase):
         self.enterContext(patch.object(cloud, "ACCOUNT", "backup@example.test"))
         self.tmp = tempfile.TemporaryDirectory()
         self.root = Path(self.tmp.name)
+        self.enterContext(patch.object(cloud, 'SETTINGS', self.root / 'settings.json'))
         self.store = self.root / 'backups'
         (self.root / 'agent-runtime').mkdir()
         (self.root / 'Reports/workspace-history').mkdir(parents=True)
@@ -56,9 +57,17 @@ class GuidanceBackupsTests(unittest.TestCase):
         entry = self.state()['copies'][0]
         manifest = backup.verify(self.store / entry['name'], entry['contentHash'])
         self.assertEqual(set(manifest['files']), {'AGENTS.md', 'agent-runtime/README.md', 'Reports/workspace-history/2026-12-03.md'})
+        self.assertEqual(row['archiveName'], entry['name'])
+        self.assertEqual(row['fileNames'], sorted(manifest['files']))
+        self.assertEqual(row['cloudVerifiedAt'], entry['cloudVerifiedAt'])
         self.assertEqual((self.store / entry['name']).stat().st_mode & 0o777, 0o600)
         self.assertEqual(self.store.stat().st_mode & 0o777, 0o700)
         self.assertEqual(self.drive.files[row['cloudId']]['sha256Checksum'], entry['sha256'])
+        destination = self.drive.folders[row['folderId']]
+        category = self.drive.folders[destination['parents'][0]]
+        base = self.drive.folders[category['parents'][0]]
+        self.assertEqual([base['name'], category['name'], destination['name']],
+                         ['garden_of_zo', 'file_backups', 'workspace_guidance'])
 
     def test_unchanged_check_keeps_saved_time_and_does_not_upload(self):
         first = self.run_backup()
@@ -69,6 +78,34 @@ class GuidanceBackupsTests(unittest.TestCase):
         self.assertEqual(self.drive.uploads, 1)
         self.assertEqual(len(list(self.store.glob('*.zip'))), 1)
         self.assertFalse(self.drive.trashed)
+
+    def test_zip_backup_preserves_approved_secondary_account_access(self):
+        cloud.SETTINGS.write_text(json.dumps({'allowedSharingEmails': ['secondary@example.test']}))
+        get = self.drive.get
+        def shared_get(key):
+            return {**get(key), 'shared': True, 'permissions': [
+                {'type': 'user', 'role': 'owner', 'emailAddress': cloud.ACCOUNT},
+                {'type': 'user', 'role': 'writer', 'emailAddress': 'secondary@example.test'}]}
+        with patch.object(self.drive, 'get', side_effect=shared_get):
+            self.assertEqual(self.run_backup()['status'], 'Saved to Drive')
+            self.assertEqual(self.run_backup(100)['lastResult'], 'Checked — no changes')
+        self.assertEqual(self.drive.uploads, 1)
+
+    def test_records_list_each_version_and_its_saved_files_without_document_contents(self):
+        first = self.run_backup()
+        (self.root / 'AGENTS.md').write_text('Changed instructions')
+        second = self.run_backup(100)
+        records = second['records']
+        self.assertEqual(len(records), 2)
+        self.assertEqual([r['savedAt'] for r in records], [second['savedAt'], first['savedAt']])
+        self.assertTrue(all(r['localStatus'] == 'Verified' and r['cloudStatus'] == 'Verified' for r in records))
+        self.assertEqual(records[0]['items'][0], {'path': 'AGENTS.md', 'bytes': len('Changed instructions')})
+        self.assertNotIn('Changed instructions', json.dumps(records))
+        (self.store / records[1]['name']).write_bytes(b'corrupt older ZIP')
+        older = backup.row(self.store, self.now + 101)['records'][1]
+        self.assertEqual(older['localStatus'], 'Not verified')
+        self.assertEqual(older['items'], [])
+        self.assertIsNone(older['cloudId'])
 
     def test_failed_upload_preserves_local_and_previous_cloud_then_retries(self):
         first = self.run_backup()
@@ -149,6 +186,8 @@ class GuidanceBackupsTests(unittest.TestCase):
         self.assertEqual(row['status'], 'Needs attention')
         self.assertIsNone(row['savedAt'])
         self.assertIsNone(row['cloudId'])
+        self.assertIsNone(row['archiveName'])
+        self.assertEqual(row['fileNames'], [])
         self.assertEqual(self.drive.uploads, 1)
 
     def test_stale_cloud_evidence_cannot_show_verified_drive_link(self):
@@ -156,6 +195,10 @@ class GuidanceBackupsTests(unittest.TestCase):
         row = backup.row(self.store, self.now + 27 * 3600)
         self.assertEqual(row['status'], 'Needs attention')
         self.assertIsNone(row['cloudId'])
+        record = row['records'][0]
+        self.assertEqual(record['cloudStatus'], 'Previously verified')
+        self.assertEqual(record['cloudVerifiedAt'], self.now)
+        self.assertIsNone(record['cloudId'])
 
     def test_untrusted_archive_names_and_traversal_are_rejected(self):
         with self.assertRaises(ValueError):

@@ -88,7 +88,7 @@ def atomic_manifest(manifest, content):
 
 
 def prune_copies(source, entry, limit):
-    """Remove only this source's dated copies after a new, verified save."""
+    """Keep this source's verified copy and its newest dated predecessors."""
     if limit is None:
         return 0
     if type(limit) is not int or not 1 <= limit <= 1000:
@@ -293,7 +293,7 @@ def verified_evidence(source, entries):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Create verified local database snapshots and enforce the configured copy limit after a successful new save.")
+    parser = argparse.ArgumentParser(description="Verify database backups and enforce the configured sliding copy limit after successful checks.")
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--inventory", type=Path, help="Private Garden inventory JSON")
     mode.add_argument("--retain-native", type=Path, help="Apply the limit after a fixed native backup procedure succeeds")
@@ -307,7 +307,7 @@ def main():
         if native_backup_root(args.retain_native) is None or args.since <= 0:
             raise ValueError("Unsupported native backup")
         entry = native_backup(args.retain_native)
-        if not entry or entry["lastAt"] < args.since - 1 or entry["lastAt"] > time.time() + 60:
+        if not entry or max(entry["lastAt"], entry.get("checkedAt", 0)) < args.since - 1 or entry["lastAt"] > time.time() + 60:
             raise ValueError("No newly verified native backup")
         print(json.dumps({"prunedCopies": prune_copies(args.retain_native, entry, read_copy_limit())}))
         return
@@ -352,7 +352,7 @@ def run(args):
     skipped = []
     planned = []
     completed = 0
-    newly_saved = []
+    verified_copies = []
     for row in snapshot["databases"]:
         if row.get("backupExcluded") or row.get("id", "database:" + row["path"]) in exclusions:
             skipped.append({"source": row["path"], "reason": "excluded by owner"})
@@ -396,10 +396,11 @@ def run(args):
             entries[str(source)] = entry
             if prior and entry["path"] == prior["path"]:
                 destination.parent.rmdir()
+                verified_copies.append((source, entry))
                 skipped.append({"source": str(source), "reason": "verified unchanged backup"})
                 continue
             completed += 1
-            newly_saved.append((source, entry))
+            verified_copies.append((source, entry))
         except Exception as error:
             failures.append({"source": str(source), "error": type(error).__name__})
     if not args.dry_run:
@@ -417,11 +418,11 @@ def run(args):
               "failures": failures, "dryRun": args.dry_run, "offHost": False}
     if copy_limit is not None and not args.dry_run:
         result.update(prunedCopies=0, retentionWarnings=[])
-        for source, entry in newly_saved:
+        for source, entry in verified_copies:
             try:
                 result["prunedCopies"] += prune_copies(source, entry, copy_limit)
             except Exception:
-                result["retentionWarnings"].append({"source": str(source), "error": "Backup saved, but older copies could not be removed. Check the backup folder permissions and verification evidence."})
+                result["retentionWarnings"].append({"source": str(source), "error": "Backup verified, but older copies could not be removed. Check the backup folder permissions and verification evidence."})
     print(json.dumps(result))
     if failures:
         raise SystemExit(1)

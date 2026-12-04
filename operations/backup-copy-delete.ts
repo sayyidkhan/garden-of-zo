@@ -32,6 +32,15 @@ export function backupCopyDeletionCapability(row: Row, copy: Row) {
   return unavailable;
 }
 
+export function backupCopyRetentionKind(row: Row, copy: Row) {
+  if (backupCopyDeletionCapability(row, copy).available) return "ordinary";
+  if (nativeBackupCommand(row) && row.nativeBackupOwner === "Orin") {
+    const folder = basename(row.path) === "karma.sqlite" ? "current-karma" : "current-projects";
+    if (copy.path === "/root/.hermes/backups/orin/" + folder + "/" + basename(row.path)) return "ordinary";
+  }
+  return "retained";
+}
+
 async function run(inventory: any, databaseId: string, copyId: string, fingerprint?: string) {
   const scratch = join(import.meta.dir, "../_scratch");
   await mkdir(scratch, { recursive: true });

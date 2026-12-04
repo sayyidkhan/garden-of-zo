@@ -190,13 +190,15 @@ function databaseBackupOverview(row) {
     (tableKeys.databases.includes("backupCount") ? '' : backupLocationTag(row)) + '</div>';
 }
 function databaseCopyCounts(row) {
-  const local = (row.backupCopies || []).length;
-  if (!row.cloudBackup || row.backupOnly) return '<strong title="Local copies recorded in Garden">' + local + '</strong>';
+  const retained = (row.backupCopies || []).filter(copy => copy.retentionKind === "retained").length;
+  const local = (row.backupCopies || []).length - retained;
+  if (!row.cloudBackup || row.backupOnly) return '<strong title="Local copies recorded in Garden">' + local + '</strong>' + (retained ? '<small>' + retained + ' retained recovery copies · outside limit</small>' : '');
   const cloud = row.cloudBackup.copies?.length || 0;
   return '<button type="button" class="database-copy-counts" data-backup-details="' + escape(row.id) +
     '" aria-label="View local and cloud copies for ' + escape(displayName(row)) + '" title="View local and cloud copies"><span class="database-copy-destinations">' +
     '<span><small>Local</small><strong data-local-copy-count>' + local + '</strong></span>' +
     '<span><small>Cloud</small><strong data-cloud-copy-count>' + cloud + '</strong></span></span>' +
+    (retained ? '<small data-retained-copy-count>' + retained + ' retained recovery ' + (retained === 1 ? 'copy' : 'copies') + ' · outside limit</small>' : '') +
     backupLocationTag(row) + '</button>';
 }
 function backupLocationTag(row) {
@@ -280,7 +282,7 @@ const databaseNextStep = row => !(row.backupCopies || []).length
 function databaseCopyDetails(row) {
   const copies = row.backupCopies || [];
   return copies.length ? '<ol class="database-copy-list">' + copies.map((copy, i) =>
-    '<li><div class="database-copy-heading"><strong>Copy ' + (i + 1) + ' · ' + bytes((copy.bytes || 0) + (copy.walBytes || 0)) + '</strong>' +
+    '<li><div class="database-copy-heading"><strong>' + (copy.retentionKind === "retained" ? 'Retained recovery copy ' : 'Copy ') + (i + 1) + ' · ' + bytes((copy.bytes || 0) + (copy.walBytes || 0)) + '</strong>' +
     (copy.deletion?.available ? '<button type="button" class="button backup-delete-button" data-delete-backup-copy="' + escape(copy.id) + '" data-delete-copy-source="' + escape(row.id) + '" aria-label="Delete copy ' + (i + 1) + '" aria-haspopup="dialog" aria-controls="backup-copy-delete-dialog">Delete copy</button>' :
       copy.deletion ? '<span class="backup-copy-protected" title="' + escape(copy.deletion.reason || "Protected copy") + '">Protected copy</span>' : '') + '</div>' +
     '<p>Created by: ' + escape(copy.createdBy || "Not confirmed") + '</p>' +
@@ -976,7 +978,7 @@ $("#backup-limit-form").addEventListener("submit", async event => {
     if (!response.ok || result.unavailable) throw new Error(result.error || "Backup limit could not be saved.");
     snapshot.backupSchedule = result;
     renderBackupLimit(true);
-    feedback.textContent = "Limit saved. Applies after the next new verified backup.";
+    feedback.textContent = "Limit saved. Applies after the next successful backup check, including unchanged data.";
   } catch (error) { feedback.textContent = error.message; }
   finally { savingBackupLimit = false; renderBackupLimit(); }
 });
@@ -1332,16 +1334,48 @@ function findingDetails(row) {  if (row.kind === "scheduled-task-list") return '
 }
 let guidanceMessage = "";
 let checkingGuidance = false;
+const guidanceFileSize = value => typeof value === "number" && Number.isFinite(value) && value >= 0
+  ? value < 1024 ? value + " B" : bytes(value)
+  : "Not recorded";
 function guidanceCells(row) {
   const drive = typeof row.cloudId === "string" && /^[A-Za-z0-9_-]{5,200}$/.test(row.cloudId)
-    ? '<a class="button" href="https://drive.google.com/file/d/' + row.cloudId + '/view" target="_blank" rel="noreferrer">Open ZIP in Drive</a>' : '';
-  return ['<strong>' + escape(row.name) + '</strong><small>Workspace instructions, runtime docs and work logs</small><small>' + escape(row.schedule || '') + '</small>',
+    ? '<a class="copy-row" href="https://drive.google.com/file/d/' + row.cloudId + '/view" target="_blank" rel="noopener noreferrer" aria-label="Open ZIP in Drive" data-tooltip="Open ZIP in Drive"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6M10 14 21 3M21 14v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5"/></svg></a>' : '';
+  const info = '<button class="copy-row" type="button" data-guidance-info aria-label="View backup records" data-tooltip="View backup records" aria-haspopup="dialog" aria-controls="guidance-info-dialog"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7h.01"/></svg></button>';
+  const actions = '<div class="guidance-actions"><button class="copy-row" type="button" data-guidance-backup aria-label="Check backup now" data-tooltip="Check backup now"' + (row.running || checkingGuidance ? ' disabled' : '') + '><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5M6 6a8 8 0 0 1 13 1l1 5M4 12l1 5a8 8 0 0 0 13 1"/></svg></button>' + drive + info + '</div>';
+  return ['<strong>' + escape(row.name) + '</strong><small>Workspace instructions, runtime docs and work logs</small>' + actions,
     '<strong>' + escape(row.running || checkingGuidance ? 'Checking…' : row.status) + '</strong><small>' + escape(row.error || row.lastResult) + '</small>',
+    escape(row.schedule || 'Not recorded'),
     escape(row.checkedAt ? when(row.checkedAt) + ' SGT' : 'Not checked yet'),
     escape(row.savedAt ? when(row.savedAt) + ' SGT' : 'No verified ZIP'),
-    escape(row.copies || 0) + ' local · ' + escape(row.cloudCopies || 0) + ' in Drive<small>Keep ' + escape(row.keepCopies || 30) + ' versions · ' + bytes(row.bytes || 0) + ' latest ZIP</small>',
-    '<div class="guidance-actions"><button class="button" type="button" data-guidance-backup' + (row.running || checkingGuidance ? ' disabled' : '') + '>Check backup now</button>' + drive + '</div>'];
+    row.savedAt ? '<span title="' + escape((row.bytes || 0).toLocaleString('en-GB') + ' bytes') + '">' + guidanceFileSize(row.bytes) + '</span><small>Latest ZIP</small>' : 'Not recorded',
+    escape(row.copies || 0) + ' local · ' + escape(row.cloudCopies || 0) + ' in Drive<small>Keep ' + escape(row.keepCopies || 30) + ' versions</small>'];
 }
+function showGuidanceInfo() {
+  const row = snapshot?.fileBackups?.[0];
+  if (!row) return;
+  const driveId = value => typeof value === "string" && /^[A-Za-z0-9_-]{5,200}$/.test(value);
+  const records = row.records || [];
+  const statusBadge = value => '<span class="guidance-status' + (value === 'Verified' ? ' is-verified' : '') + '">' + escape(value || 'Not verified') + '</span>';
+  const rows = records.map((record, index) => {
+    const items = record.items || [];
+    const id = 'guidance-files-' + index;
+    const toggle = items.length ? '<button type="button" class="guidance-files-toggle" data-guidance-files="' + id + '" aria-expanded="false" aria-controls="' + id + '"><span aria-hidden="true">▸</span> <span data-guidance-toggle-label>View files</span></button>' : '<small>File list unavailable</small>';
+    const cloud = statusBadge(record.cloudStatus) +
+      '<span class="guidance-check-date">' + escape(record.cloudVerifiedAt ? 'Last checked ' + when(record.cloudVerifiedAt) + ' SGT' : 'Check date not recorded') + '</span>' +
+      (driveId(record.cloudId) ? '<a class="guidance-drive-link" href="https://drive.google.com/file/d/' + record.cloudId + '/view" target="_blank" rel="noopener noreferrer" aria-label="Open ZIP in Drive">Open ZIP ↗</a>' : '');
+    const header = '<tr data-backup-record><td data-label="Backup ZIP"><div class="guidance-zip-name">' + escape(record.name || 'Name not recorded') + (index === 0 ? '<span class="guidance-latest">Latest</span>' : '') + '</div>' + toggle + '</td><td data-label="Saved">' + escape(record.savedAt ? when(record.savedAt) + ' SGT' : 'Not recorded') + '</td><td data-label="Size">' + guidanceFileSize(record.bytes) + '</td><td data-label="Files">' + escape(record.files || 0) + '</td><td data-label="Local">' + statusBadge(record.localStatus) + '</td><td data-label="Google Drive"><div class="guidance-cloud">' + cloud + '</div></td></tr>';
+    if (!items.length) return header;
+    return header + '<tr class="guidance-expanded" id="' + id + '" hidden><td colspan="6"><section class="guidance-files-panel" aria-label="Files in ' + escape(record.name) + '"><div class="guidance-files-heading"><strong>Files in this backup</strong><span>' + items.length + ' files</span></div><div class="guidance-files-scroll" tabindex="0" role="region" aria-label="Backed-up files"><table class="guidance-file-records" aria-label="Files in ' + escape(record.name) + '"><thead><tr><th>File path</th><th>Size</th></tr></thead><tbody>' + items.map(item => '<tr><td>' + escape(item.path) + '</td><td>' + guidanceFileSize(item.bytes) + '</td></tr>').join('') + '</tbody></table></div></section></td></tr>';
+  }).join('');
+  $("#guidance-info-body").innerHTML = '<div class="guidance-record-toolbar"><p><strong>' + records.length + ' saved ' + (records.length === 1 ? 'backup' : 'backups') + '</strong><span>Newest first · Select View files to inspect a ZIP</span></p>' +
+    (driveId(row.folderId) && records.some(record => driveId(record.cloudId)) ? '<a href="https://drive.google.com/drive/folders/' + row.folderId + '" target="_blank" rel="noopener noreferrer" aria-label="Open backup folder in Drive">Drive folder ↗</a>' : '') + '</div>' +
+    '<p class="guidance-record-note">Daily Drive checks cover the latest ZIP. Older versions show their previous verification date; this does not indicate a failed backup.</p>' +
+    '<table class="guidance-records" aria-label="Saved backup records"><thead><tr><th>Backup ZIP</th><th>Saved</th><th>Size</th><th>Files</th><th>Local</th><th>Google Drive</th></tr></thead><tbody>' +
+    (rows || '<tr><td colspan="6">No saved backup records.</td></tr>') + '</tbody></table>';
+  $("#guidance-info-dialog").showModal();
+}
+$("#close-guidance-info").addEventListener("click", () => $("#guidance-info-dialog").close());
+$("#guidance-info-dialog").addEventListener("close", () => $("[data-guidance-info]")?.focus({ preventScroll: true }));
 async function checkGuidanceBackup() {
   if (checkingGuidance) return;
   checkingGuidance = true;
@@ -1364,7 +1398,7 @@ async function checkGuidanceBackup() {
   finally { checkingGuidance = false; render(); }
 }
 const definitions = {
-  fileBackups: ["Backup", "Status", "Last checked", "Last saved", "Copies", "Actions"],
+  fileBackups: ["Backup", "Status", "Schedule", "Last checked", "Last saved", "Size", "Copies"],
   apps: ["App / destination", "Access", "Process state", "Service"],
   agents: ["Agent", "Role / runtime", "Process observation", "Registry state"],
   services: ["Service", "Process state", "Working directory", "Inventory mapping"],
@@ -1378,7 +1412,7 @@ const roleValue = row => rowOwnership(row)?.subcategory || row.systemOwnership?.
 const nameField = label => field("name", label, row => row.name);
 const labelFields = [field("category", "Category", categoryValue), field("subcategory", "Sub-category", roleValue)];
 const columnDefinitions = {
-  fileBackups: [nameField("Backup"), field("status", "Status", row => row.status), field("checkedAt", "Last checked", row => when(row.checkedAt)), field("savedAt", "Last saved", row => when(row.savedAt)), field("copies", "Copies", row => row.copies || 0, { numeric: true }), field("actions", "Actions", () => "Check / open")],
+  fileBackups: [nameField("Backup"), field("status", "Status", row => row.status), field("schedule", "Schedule", row => row.schedule || "Not recorded"), field("checkedAt", "Last checked", row => when(row.checkedAt)), field("savedAt", "Last saved", row => when(row.savedAt)), field("size", "Size", row => row.savedAt ? row.bytes : null, { numeric: true, format: value => guidanceFileSize(Number(value)) }), field("copies", "Copies", row => row.copies || 0, { numeric: true })],
   apps: [nameField("Name"), ...labelFields, field("access", "Access", row => row.access), field("status", "Process state", row => row.status)],
   agents: [nameField("Name"), ...labelFields, field("runtime", "Runtime", row => row.runtime), field("status", "Process state", row => row.status), field("enabled", "Registry state", row => row.enabled ? "Enabled" : "Disabled")],
   services: [nameField("Service"), field("status", "Process state", row => row.status), field("workdir", "Working directory", row => row.workdir), field("mapped", "Inventory mapping", row => row.mapped ? "Linked" : "Unmapped")],
@@ -1401,7 +1435,7 @@ columnDefinitions.databases.push(field("purpose", "Purpose", row => databasePurp
 columnDefinitions.databases.push(field("engine", "Engine", row => row.engine || "Unknown"));
 columnDefinitions.databases.push(field("lastBackup", "Last backup", row => row.backup?.lastAt ? when(row.backup.lastAt) + " SGT" : "Not recorded", { date: true, numeric: true, sortValue: row => row.backup?.lastAt ? typeof row.backup.lastAt === "number" ? row.backup.lastAt * 1000 : Date.parse(row.backup.lastAt) || null : null }));
 columnDefinitions.databases.push(field("backedUpBy", "Backed up by", row => row.backedUpBy || "Not confirmed"));
-columnDefinitions.databases.push(field("backupCount", "Backup copies", row => (row.backupCopies || []).length, { numeric: true, format: value => value + (Number(value) === 1 ? " copy" : " copies"), relatedKeys: ["backupCount"] }));
+columnDefinitions.databases.push(field("backupCount", "Backup copies", row => (row.backupCopies || []).filter(copy => copy.retentionKind !== "retained").length, { numeric: true, format: value => value + (Number(value) === 1 ? " copy" : " copies"), relatedKeys: ["backupCount"] }));
 columnDefinitions.workflows.push(field("type", "Workflow type", row => row.type));
 for (const section of ["services", "workflows", "issues"]) columnDefinitions[section].push(...labelFields.map(column => section !== "issues" ? column : {
   ...column, values: row => row.affected ? [...new Set(row.affected.map(entity).filter(Boolean).map(column.value))] : [column.value(row)]
@@ -1766,6 +1800,16 @@ root.addEventListener("change", event => {
 });
 root.addEventListener("click", event => {
   if (event.target.closest("[data-guidance-backup]")) { void checkGuidanceBackup(); return; }
+  if (event.target.closest("[data-guidance-info]")) { showGuidanceInfo(); return; }
+  const guidanceFiles = event.target.closest("[data-guidance-files]");
+  if (guidanceFiles) {
+    const panel = document.getElementById(guidanceFiles.dataset.guidanceFiles);
+    if (!panel || !$("#guidance-info-body").contains(panel)) return;
+    panel.hidden = !panel.hidden;
+    guidanceFiles.setAttribute("aria-expanded", String(!panel.hidden));
+    guidanceFiles.querySelector("[data-guidance-toggle-label]").textContent = panel.hidden ? "View files" : "Hide files";
+    return;
+  }
   const deleteCopy = event.target.closest("[data-delete-backup-copy]");
   if (deleteCopy) { void openCopyDeletion(deleteCopy.dataset.deleteCopySource, deleteCopy.dataset.deleteBackupCopy); return; }
   const ownerSchedule = event.target.closest("[data-owner-backup-schedule]");

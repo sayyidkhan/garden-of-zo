@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { createHash } from "node:crypto";
-import { backupCopyDeletionCapability, createBackupCopyDelete } from "./operations/backup-copy-delete";
+import { backupCopyDeletionCapability, backupCopyRetentionKind, createBackupCopyDelete } from "./operations/backup-copy-delete";
 import { createOperationsHandler } from "./operations/handler";
 import { loadConfig } from "./config";
 
@@ -9,6 +9,15 @@ const key = createHash("sha256").update(path).digest("hex").slice(0, 16);
 const copyPath = "/home/workspace/Data/database-backups/20260101T000000Z/" + key + "/example.sqlite";
 const row = { id: "database:" + path, name: "example.sqlite", path, backupCopies: [{ id: "database:" + copyPath, path: copyPath }] };
 const inventory = { databases: [row], coverage: { databases: { complete: true } } };
+
+test("retained recovery material is separate from ordinary and protected rolling copies", () => {
+  expect(backupCopyRetentionKind(row, row.backupCopies[0])).toBe("ordinary");
+  expect(backupCopyRetentionKind(row, { path: "/home/workspace/recovery/example.sqlite" })).toBe("retained");
+  const path = "/root/.hermes/profiles/orin/projects.db";
+  const native = { id: "database:" + path, path, nativeBackupOwner: "Orin" };
+  expect(backupCopyRetentionKind(native, { path: "/root/.hermes/backups/orin/current-projects/projects.db" })).toBe("ordinary");
+  expect(backupCopyRetentionKind(native, { path: "/root/.hermes/backups/orin/migration/projects.db" })).toBe("retained");
+});
 
 test("deletion capabilities are limited to source-scoped dated stores", () => {
   expect(backupCopyDeletionCapability(row, row.backupCopies[0]).available).toBe(true);

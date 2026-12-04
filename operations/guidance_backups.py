@@ -150,7 +150,8 @@ def archive_copy(root, store, state, now):
 def sync_drive(store, entry, state, drive, now):
     drive.identity()
     base = drive.folder('root', 'garden_of_zo')
-    folder = drive.folder(base, 'workspace_guidance')
+    category = drive.folder(base, 'file_backups')
+    folder = drive.folder(category, 'workspace_guidance')
     state['folderId'] = folder
     remote = drive.search(f"'{folder}' in parents and trashed = false and appProperties has {{ key='garden_source' and value='{SOURCE}' }} and appProperties has {{ key='garden_sha256' and value='{entry['sha256']}' }}")
     # Search results may contain only id/name/mimeType. Read complete metadata
@@ -183,6 +184,31 @@ def sync_drive(store, entry, state, drive, now):
     state['cloudCheckedAt'] = now
 
 
+def backup_record(store, entry, now):
+    files = []
+    local_ok = False
+    try:
+        path = copy_path(store, entry)
+        manifest = verify(path, entry['contentHash'])
+        local_ok = digest(path.read_bytes()) == entry['sha256']
+        if local_ok:
+            with zipfile.ZipFile(path) as archive:
+                files = [{'path': name, 'bytes': archive.getinfo(name).file_size}
+                         for name in sorted(manifest['files'])]
+    except Exception:
+        local_ok = False
+        files = []
+    checked = entry.get('cloudVerifiedAt')
+    checked = checked if type(checked) in (int, float) and 0 < checked <= now + 60 else None
+    cloud_ok = local_ok and entry.get('cloudId') and checked and now - checked < 26 * 3600
+    return {'name': entry.get('name'), 'savedAt': entry.get('savedAt'), 'bytes': entry.get('bytes', 0),
+            'files': entry.get('files', 0), 'items': files,
+            'localStatus': 'Verified' if local_ok else 'Not verified',
+            'cloudStatus': 'Verified' if cloud_ok else 'Previously verified' if local_ok and entry.get('cloudId') and checked else 'Not recently checked' if entry.get('cloudId') else 'No copy recorded',
+            'cloudVerifiedAt': checked,
+            'cloudId': entry.get('cloudId') if cloud_ok else None}
+
+
 def row(store=STORE, now=None):
     now = now or time.time()
     value = read_json(store / 'state.json', {})
@@ -190,10 +216,11 @@ def row(store=STORE, now=None):
     latest = copies[0] if copies else {}
     checked = value.get('checkedAt')
     local_ok = False
+    manifest = {}
     try:
         if latest:
             path = copy_path(store, latest)
-            verify(path, latest['contentHash'])
+            manifest = verify(path, latest['contentHash'])
             local_ok = digest(path.read_bytes()) == latest['sha256']
     except Exception:
         pass
@@ -204,6 +231,10 @@ def row(store=STORE, now=None):
     return {'id': 'file-backup:workspace-guidance', 'name': 'Workspace guidance backup', 'status': status,
             'checkedAt': checked, 'savedAt': latest.get('savedAt') if local_ok else None,
             'copies': len(copies), 'keepCopies': KEEP, 'files': latest.get('files', 0), 'bytes': latest.get('bytes', 0),
+            'archiveName': latest.get('name') if local_ok else None,
+            'fileNames': sorted(manifest.get('files', {})) if local_ok else [],
+            'records': [backup_record(store, entry, now) for entry in copies[:1000]],
+            'cloudVerifiedAt': latest.get('cloudVerifiedAt') if cloud_ok else None,
             'schedule': 'Daily at 04:45 SGT · save only changes',
             'includes': ['AGENTS.md', 'agent-runtime/*.md', 'Reports/workspace-history/*.md'],
             'lastResult': value.get('lastResult', 'Not checked yet'), 'error': value.get('error'),

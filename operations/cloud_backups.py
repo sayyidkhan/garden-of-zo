@@ -166,14 +166,26 @@ class Drive:
 
 
 def private_file(meta, parent):
+    allowed = read_json(SETTINGS, {}).get("allowedSharingEmails", [])
+    if (not isinstance(allowed, list) or len(allowed) > 10 or
+            any(not isinstance(email, str) or not re.fullmatch(r"[^\s@]+@[^\s@]+", email) or email != email.lower() for email in allowed)):
+        raise ValueError("Invalid approved backup sharing settings")
+    allowed = set(allowed)
     owners = meta.get("owners", [])
     permissions = meta.get("permissions", [])
-    if (not ACCOUNT or not meta.get("id") or meta.get("trashed") or meta.get("shared") is not False or
+    def approved(permission):
+        if not isinstance(permission, dict) or permission.get("type") != "user":
+            return False
+        email = permission.get("emailAddress", "").lower()
+        role = permission.get("role")
+        return (role == "owner" and email == ACCOUNT) or (role in ("reader", "commenter", "writer") and email in allowed)
+    shared = meta.get("shared")
+    if (not ACCOUNT or not meta.get("id") or meta.get("trashed") or type(shared) is not bool or
             parent not in meta.get("parents", []) or
             not owners or any(item.get("emailAddress", "").lower() != ACCOUNT for item in owners) or
-            any(item.get("type") != "user" or item.get("role") != "owner" or
-                item.get("emailAddress", "").lower() != ACCOUNT for item in permissions)):
-        raise ValueError("Backup destination must be private and owned by the expected account")
+            not isinstance(permissions, list) or any(not approved(item) for item in permissions) or
+            (shared and not any(item.get("role") != "owner" for item in permissions))):
+        raise ValueError("Backup destination must be owned by the expected account and limited to approved users")
 
 
 def slug(value):
@@ -278,14 +290,14 @@ def sync(inventory, drive, settings, state):
             current = None
             staged = None
             md5 = None
-            for item in files:
+            for item in sorted(files, key=lambda item: item.get("name", ""), reverse=True):
                 meta = drive.get(item["id"])
                 props = meta.get("appProperties", {})
                 if props.get("garden_source") != source_hash:
                     continue
                 private_file(meta, folder)
                 managed.append(meta)
-                if props.get("garden_sha256") == sha:
+                if current is None and props.get("garden_sha256") == sha:
                     if not meta.get("sha256Checksum") and staged is None:
                         staged = stage(entry, source_hash)
                     md5 = md5_file(staged) if staged else None
@@ -315,7 +327,7 @@ def sync(inventory, drive, settings, state):
             save_json(STATE, state)  # Durable evidence before retention or clearing pending files.
             # Match native rolling copy rules even if the shared limit is higher.
             effective_limit = 1 if Path(entry["path"]).parent.name in ("current-karma", "current-projects") else limit
-            if newly_uploaded and effective_limit is not None:
+            if effective_limit is not None:
                 older = sorted([item for item in managed if item["id"] != current["id"]], key=lambda item: item.get("name", ""), reverse=True)
                 for item in older[effective_limit - 1:]:
                     try:

@@ -19,7 +19,8 @@ console.log('http://127.0.0.1:'+server.port);
     row = {'id': 'database:/fixture/data.sqlite', 'path': '/fixture/data.sqlite', 'name': 'data.sqlite',
            'owner': 'app:fixture', 'engine': 'SQLite', 'category': 'application', 'bytes': 1024,
            'backup': {'status': 'snapshot found', 'lastAt': now, 'path': '/fixture/copy.sqlite', 'verification': 'SHA-256 checked'},
-           'backupCopies': [{'id': 'database:/fixture/copy.sqlite', 'path': '/fixture/copy.sqlite', 'bytes': 1024}],
+           'backupCopies': [{'id': 'database:/fixture/copy.sqlite', 'path': '/fixture/copy.sqlite', 'bytes': 1024, 'retentionKind': 'ordinary'},
+                            {'id': 'database:/fixture/recovery.sqlite', 'path': '/fixture/recovery.sqlite', 'bytes': 1024, 'retentionKind': 'retained'}],
            'cloudBackup': {'matched': True, 'status': 'verified', 'verifiedAt': now,
                            'copies': [{'id': 'fixture_cloud_id', 'name': '2026_12_03_000000_utc.sqlite', 'bytes': 1024}]}}
     data = {'observedAt': datetime.now(timezone.utc).isoformat(), 'stale': False, 'databases': [row],
@@ -41,10 +42,12 @@ console.log('http://127.0.0.1:'+server.port);
                 await expect(page.locator('#rows .backup-location-tag')).to_have_text('Local + Cloud')
                 await expect(page.locator('#rows [data-field="backupCount"] [data-local-copy-count]')).to_have_text('1')
                 await expect(page.locator('#rows [data-field="backupCount"] [data-cloud-copy-count]')).to_have_text('1')
+                await expect(page.locator('#rows [data-retained-copy-count]')).to_contain_text('1 retained recovery copy')
                 assert await page.locator('#rows [data-field="backupOverview"] .backup-location-tag').count() == 0
                 await page.get_by_role('button', name='View local and cloud copies for data.sqlite', exact=True).click()
                 dialog = page.locator('#backup-dialog')
                 await expect(dialog.locator('.backup-location-tag')).to_have_text('Local + Cloud')
+                await expect(dialog.locator('.database-copy-list')).to_contain_text('Retained recovery copy')
                 await expect(dialog.get_by_role('link', name='2026_12_03_000000_utc.sqlite', exact=True)).to_have_attribute('href', 'https://drive.google.com/file/d/fixture_cloud_id/view')
                 assert await dialog.evaluate('(e)=>e.scrollWidth<=e.clientWidth+1')
                 await dialog.screenshot(path=root / '_scratch' / ('cloud-backup-details-' + str(width) + '.png'))

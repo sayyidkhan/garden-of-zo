@@ -66,10 +66,10 @@ export function renderInventory(cards = "") {
           <div><dt>Copies kept</dt><dd><form id="backup-limit-form"><select id="backup-policy-retention" aria-label="Copies kept" title="Maximum saved copies per database"><option value="all">All copies</option><option value="unavailable" disabled hidden>Unavailable</option><option value="1">1 copy</option><option value="2">2 copies</option><option value="3">3 copies</option><option value="4">4 copies</option><option value="5">5 copies</option><option value="6">6 copies</option><option value="7">7 copies</option><option value="8">8 copies</option><option value="9">9 copies</option><option value="10">10 copies</option><option value="20">20 copies</option><option value="30">30 copies</option><option value="50">50 copies</option><option value="100">100 copies</option><option value="custom">Custom…</option></select><input type="number" id="backup-limit-count" aria-label="Copies to keep" min="1" max="1000" step="1" value="3" required disabled hidden><button type="submit" class="button" id="backup-limit-save" aria-label="Save copy limit" title="Save copy limit" disabled hidden>✓</button></form><p id="backup-limit-feedback" role="status" aria-live="polite"></p></dd></div>
           <div><dt>Storage</dt><dd id="backup-policy-storage">Local only</dd></div>
         </dl>
-        <p id="backup-policy-cloud" class="backup-policy-note" hidden>Private Google Drive<br>garden_of_zo/database_backups<br>Same databases, schedules and copy limit as local backups. Matching copies stay unchanged. Failed uploads retry automatically; old Drive copies move to Trash only after a new upload is verified.</p>
-        <section class="backup-policy-rotation"><h3>When a new backup is made</h3>
-          <ol class="backup-policy-steps"><li><span aria-hidden="true">1</span>Save new copy</li><li><span aria-hidden="true">2</span>Verify it</li><li><span aria-hidden="true">3</span>Remove oldest copies beyond the limit</li></ol>
-          <p class="backup-policy-note">Failed backups and unchanged checks keep existing copies.</p>
+        <p id="backup-policy-cloud" class="backup-policy-note" hidden>Private Google Drive<br>garden_of_zo/database_backups<br>Same databases, schedules and copy limit as local backups. Matching copies stay unchanged. Failed uploads retry automatically; old Drive copies move to Trash only after the kept copy is verified.</p>
+        <section class="backup-policy-rotation"><h3>After every successful backup check</h3>
+          <ol class="backup-policy-steps"><li><span aria-hidden="true">1</span>Save or reuse a copy</li><li><span aria-hidden="true">2</span>Verify it</li><li><span aria-hidden="true">3</span>Remove oldest copies beyond the limit</li></ol>
+          <p class="backup-policy-note">Keep the newest copies up to your limit, even when data is unchanged. Failed checks keep existing copies. Protected recovery copies are separate.</p>
         </section>
         <div class="backup-policy-details">
           <details><summary>Choosing databases</summary><ul>
@@ -109,6 +109,7 @@ export function renderInventory(cards = "") {
       </form>
     </dialog>
     <dialog id="backup-dialog" aria-labelledby="backup-title"><div class="dialog-head"><h2 id="backup-title">Backup details</h2><button type="button" class="button" id="close-backup">Close</button></div><div id="backup-body"></div></dialog>
+    <dialog id="guidance-info-dialog" aria-labelledby="guidance-info-title"><div class="dialog-head"><h2 id="guidance-info-title">Backup records</h2><button type="button" class="button" id="close-guidance-info" autofocus>Close</button></div><div id="guidance-info-body"></div></dialog>
     <dialog id="backup-copy-delete-dialog" aria-labelledby="backup-copy-delete-title" aria-describedby="backup-copy-delete-description">
       <div class="dialog-head"><h2 id="backup-copy-delete-title">Delete backup copy?</h2></div>
       <p id="backup-copy-delete-description">This permanently deletes the selected saved copy. The live database stays unchanged.</p>

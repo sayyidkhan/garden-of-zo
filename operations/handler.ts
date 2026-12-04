@@ -9,7 +9,7 @@ import { backupPreferences, createBackupPreferences } from "./backup-preferences
 import { createBackupSchedule, validBackupSettings } from "./backup-schedule";
 import { nativeBackupCommand } from "./native-backups";
 import { createOwnerBackupSchedules } from "./owner-backup-schedules";
-import { backupCopyDeletionCapability, createBackupCopyDelete, BackupCopyDeleteError } from "./backup-copy-delete";
+import { backupCopyDeletionCapability, backupCopyRetentionKind, createBackupCopyDelete, BackupCopyDeleteError } from "./backup-copy-delete";
 import { annotateCloudBackups } from "./cloud-backups";
 import { createGuidanceBackups } from "./guidance-backups";
 
@@ -249,7 +249,7 @@ export function createOperationsHandler(config: RouterConfig, catalog: RouterCon
         const inventory = await snapshot(url.searchParams.get("fresh") === "1");
         const databases = await Promise.all(inventory.databases.map(async row => ({ ...row,
           nativeBackupAvailable: Boolean(nativeBackupCommand(row)),
-          backupCopies: (row.backupCopies || []).map(copy => ({ ...copy, deletion: backupCopyDeletionCapability(row, copy) })),
+          backupCopies: (row.backupCopies || []).map(copy => ({ ...copy, deletion: backupCopyDeletionCapability(row, copy), retentionKind: backupCopyRetentionKind(row, copy) })),
           viewerKey: createHash("sha256").update(row.id).digest("hex").slice(0, 24), viewer: await databaseViewerCapability(row) })));
         await ownerSchedules.annotate(databases);
         const cloudBackup = await annotateCloudBackups({ ...inventory, databases });
