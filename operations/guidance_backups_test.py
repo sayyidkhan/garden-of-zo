@@ -153,6 +153,35 @@ class GuidanceBackupsTests(unittest.TestCase):
             self.assertEqual(self.drive.trashed, ['copy_1'])
             self.assertEqual(len(list(self.store.glob('*.zip'))), 2)
 
+    def test_manual_backup_after_daily_check_slides_the_real_thirty_version_window(self):
+        self.run_backup(due=True)
+        first = self.state()['copies'][0]
+        for index in range(1, 31):
+            (self.root / 'AGENTS.md').write_text('Manual version ' + str(index))
+            result = self.run_backup(index * 100)
+        self.assertEqual(result['copies'], 30)
+        self.assertEqual(result['cloudCopies'], 30)
+        self.assertEqual(len(list(self.store.glob('*.zip'))), 30)
+        self.assertFalse((self.store / first['name']).exists())
+        self.assertEqual(self.drive.trashed, [first['cloudId']])
+        latest = self.state()['copies'][0]
+        unchanged = self.run_backup(3100)
+        self.assertEqual(unchanged['savedAt'], latest['savedAt'])
+        self.assertEqual(self.drive.uploads, 31)
+        (self.root / 'AGENTS.md').write_text('New version while Drive is unavailable')
+        self.drive.fail_upload = True
+        failed = self.run_backup(3200)
+        self.assertEqual(failed['copies'], 31)
+        self.assertEqual(self.drive.trashed, [first['cloudId']])
+        oldest = self.state()['copies'][-1]
+        self.assertTrue((self.store / oldest['name']).exists())
+        self.drive.fail_upload = False
+        retried = self.run_backup(3300)
+        self.assertEqual(retried['copies'], 30)
+        self.assertEqual(retried['cloudCopies'], 30)
+        self.assertFalse((self.store / oldest['name']).exists())
+        self.assertEqual(self.drive.trashed, [first['cloudId'], oldest['cloudId']])
+
     def test_retention_foreign_cloud_record_is_preserved(self):
         with patch.object(backup, 'KEEP', 1):
             self.run_backup()

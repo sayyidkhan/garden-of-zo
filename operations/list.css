@@ -899,13 +899,13 @@
 #inventory #backup-schedule-form p { margin:0 }
 #inventory #backup-schedule-feedback:empty { display:none }
 #inventory #backup-selection-dialog { width:min(35rem, calc(100% - 2rem)) }
-#inventory #backup-policy-dialog { box-sizing:border-box; width:min(46rem,calc(100vw - 28px)) }
-#inventory #backup-policy-dialog .dialog-head { position:sticky; top:-28px; padding-top:12px; background:#10282d; z-index:1 }
+#inventory :is(#backup-policy-dialog,#file-backup-policy-dialog) { box-sizing:border-box; width:min(46rem,calc(100vw - 28px)) }
+#inventory :is(#backup-policy-dialog,#file-backup-policy-dialog) .dialog-head { position:sticky; top:-28px; padding-top:12px; background:#10282d; z-index:1 }
 #inventory .backup-policy-content { display:grid; gap:20px }
-#inventory #backup-policy-dialog .backup-policy-summary { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; margin:0; padding:0 0 12px; border-bottom:1px solid var(--line) }
-#inventory #backup-policy-dialog .backup-policy-summary > div { padding:0; border:0; background:none; min-width:0 }
-#inventory #backup-policy-dialog .backup-policy-summary dt { padding:0; border:0; margin:0 0 4px; text-transform:none; color:var(--muted); font-size:12px }
-#inventory #backup-policy-dialog .backup-policy-summary dd { padding:0; border:0; margin:0; color:var(--text); font:600 15px/1.4 var(--sans); overflow-wrap:anywhere }
+#inventory :is(#backup-policy-dialog,#file-backup-policy-dialog) .backup-policy-summary { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; margin:0; padding:0 0 12px; border-bottom:1px solid var(--line) }
+#inventory :is(#backup-policy-dialog,#file-backup-policy-dialog) .backup-policy-summary > div { padding:0; border:0; background:none; min-width:0 }
+#inventory :is(#backup-policy-dialog,#file-backup-policy-dialog) .backup-policy-summary dt { padding:0; border:0; margin:0 0 4px; text-transform:none; color:var(--muted); font-size:12px }
+#inventory :is(#backup-policy-dialog,#file-backup-policy-dialog) .backup-policy-summary dd { padding:0; border:0; margin:0; color:var(--text); font:600 15px/1.4 var(--sans); overflow-wrap:anywhere }
 #inventory .backup-policy-summary span { display:block; margin-top:5px; color:var(--muted); font-size:12px }
 #inventory .backup-policy-limit { padding:0; border:0 }
 #inventory .backup-policy-steps { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; padding:0; margin:12px 0; list-style:none; color:var(--text); font-size:13px; line-height:1.5 }
@@ -917,7 +917,7 @@
 #inventory .backup-policy-details summary:focus-visible { outline:2px solid var(--green); outline-offset:2px }
 #inventory .backup-policy-details ul { margin:0 0 14px; padding-left:21px; color:var(--muted); font-size:13px; line-height:1.6 }
 #inventory .backup-policy-details li + li { margin-top:8px }
-#inventory #backup-policy-dialog .backup-policy-content h3 { margin:0 0 6px; color:var(--text); font:600 15px/1.4 var(--sans) }
+#inventory :is(#backup-policy-dialog,#file-backup-policy-dialog) .backup-policy-content h3 { margin:0 0 6px; color:var(--text); font:600 15px/1.4 var(--sans) }
 #inventory .backup-policy-content p { margin:6px 0 0; color:var(--muted); font-size:14px; line-height:1.6 }
 #inventory .backup-policy-content strong { color:var(--text) }
 #inventory #backup-limit-form { display:flex; align-items:center; flex-wrap:wrap; gap:8px; margin:0; width:100%; max-width:212px }
@@ -929,13 +929,13 @@
 #inventory #backup-limit-count { width:64px; min-width:0; min-height:44px; box-sizing:border-box; border:1px solid var(--line); border-radius:8px; padding:8px; background:#10282d; color:var(--text); font:inherit }
 #inventory #backup-limit-save { display:inline-flex; align-items:center; justify-content:center; flex:none; width:44px; height:44px; min-height:44px; padding:0; font-size:17px }
 #inventory #backup-limit-save[hidden], #inventory #backup-limit-count[hidden] { display:none }
-#inventory #backup-policy-dialog .backup-policy-summary dd > #backup-limit-feedback { font-size:12px; font-weight:400; line-height:1.5 }
+#inventory :is(#backup-policy-dialog,#file-backup-policy-dialog) .backup-policy-summary dd > #backup-limit-feedback { font-size:12px; font-weight:400; line-height:1.5 }
 #inventory #backup-limit-feedback:empty { display:none }
-@media(max-width:600px) { #inventory #backup-policy-dialog .dialog-head { top:-20px; gap:12px } }
+@media(max-width:600px) { #inventory :is(#backup-policy-dialog,#file-backup-policy-dialog) .dialog-head { top:-20px; gap:12px } }
 @media(max-width:560px) {
-  #inventory #backup-policy-dialog .backup-policy-summary { grid-template-columns:minmax(0,1fr) minmax(140px,1.3fr) }
-  #inventory #backup-policy-dialog .backup-policy-summary > div:last-child { grid-column:1 / -1; display:flex; align-items:baseline; gap:10px }
-  #inventory #backup-policy-dialog .backup-policy-summary > div:last-child :is(dt,dd) { margin:0 }
+  #inventory :is(#backup-policy-dialog,#file-backup-policy-dialog) .backup-policy-summary { grid-template-columns:minmax(0,1fr) minmax(140px,1.3fr) }
+  #inventory :is(#backup-policy-dialog,#file-backup-policy-dialog) .backup-policy-summary > div:last-child { grid-column:1 / -1; display:flex; align-items:baseline; gap:10px }
+  #inventory :is(#backup-policy-dialog,#file-backup-policy-dialog) .backup-policy-summary > div:last-child :is(dt,dd) { margin:0 }
   #inventory .backup-policy-steps { grid-template-columns:1fr; gap:10px }
 }
 #inventory #backup-selection-form { display:grid; justify-items:start; gap:12px }
@@ -1013,3 +1013,8 @@
   #inventory #guidance-info-body .guidance-file-records th,#inventory #guidance-info-body .guidance-file-records td { padding:9px 10px }
   #inventory #guidance-info-body .guidance-file-records th:last-child { width:60px }
 }
+
+#inventory #file-backup-policy-dialog { overflow-wrap:anywhere }
+#inventory #file-backup-policy-dialog code { white-space:normal; overflow-wrap:anywhere }
+#inventory #file-backup-policy-dialog .dialog-head .button { flex:none; white-space:nowrap }
+@media(max-width:600px) { #inventory #file-backup-policy-dialog h2 { font-size:24px } }

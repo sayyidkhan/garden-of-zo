@@ -26,7 +26,7 @@ export function renderInventory(cards = "") {
     <div id="summary" hidden></div>
     <nav class="directory-tabs tabs" id="tabs" aria-label="Inventory sections"></nav>
     <div class="directory-results">
-      <div class="inventory-result-heading"><div><h3 class="directory-title" id="section-title">Apps</h3><p class="directory-count" id="caption" aria-live="polite"></p></div><div class="inventory-actions"><span class="badge" id="inventory-stale" role="status" hidden>Older data</span><button class="button" id="refresh">Refresh</button><button class="button" type="button" id="open-backup-selection" data-update-backups aria-haspopup="dialog" aria-controls="backup-selection-dialog" hidden>Choose databases to backup…</button><button class="button" type="button" id="open-backup-schedule" hidden>Backup schedule</button><button class="button" type="button" id="open-backup-policy" aria-haspopup="dialog" aria-controls="backup-policy-dialog" hidden>Backup policy</button></div></div>
+      <div class="inventory-result-heading"><div><h3 class="directory-title" id="section-title">Apps</h3><p class="directory-count" id="caption" aria-live="polite"></p></div><div class="inventory-actions"><span class="badge" id="inventory-stale" role="status" hidden>Older data</span><button class="button" id="refresh">Refresh</button><button class="button" type="button" id="open-backup-selection" data-update-backups aria-haspopup="dialog" aria-controls="backup-selection-dialog" hidden>Choose databases to backup…</button><button class="button" type="button" id="open-backup-schedule" hidden>Backup schedule</button><button class="button" type="button" id="backup-files-now" data-guidance-backup hidden>Back up now</button><button class="button" type="button" id="open-backup-policy" aria-haspopup="dialog" aria-controls="backup-policy-dialog" hidden>Backup policy</button></div></div>
       <div class="directory-options" hidden>${renderInventoryFilters()}</div>
     </div>
     <p data-backup-feedback role="status" aria-live="polite"></p>
@@ -94,6 +94,25 @@ export function renderInventory(cards = "") {
             <li>Local copies stay on this server. A verified Google Drive copy adds protection if this server is lost.</li>
             <li>Protected migration and rollback archives, unrelated databases and unconfirmed sources are kept.</li>
           </ul></details>
+        </div>
+      </div>
+    </dialog>
+    <dialog id="file-backup-policy-dialog" class="file-backup-policy-dialog" aria-labelledby="file-backup-policy-title">
+      <div class="dialog-head"><h2 id="file-backup-policy-title">File backup policy</h2><button type="button" class="button" id="close-file-backup-policy" autofocus>Close</button></div>
+      <div class="backup-policy-content">
+        <dl class="backup-policy-summary" aria-label="Current file backup policy">
+          <div><dt>Schedule</dt><dd>Daily 04:45 SGT<span>Save only changes</span></dd></div>
+          <div><dt>Versions kept</dt><dd id="file-backup-policy-retention">30 changed versions<span>In each location</span></dd></div>
+          <div><dt>Storage</dt><dd>Local + Google Drive<span>Configured destinations</span></dd></div>
+        </dl>
+        <section><h3>When files change</h3>
+          <ol class="backup-policy-steps"><li><span aria-hidden="true">1</span>Save and verify ZIP</li><li><span aria-hidden="true">2</span>Upload and verify Drive copy</li><li><span aria-hidden="true">3</span>Remove versions beyond the limit</li></ol>
+          <p>Use <strong>Back up now</strong> to run a manual backup at any time. Unchanged files keep the same ZIP and saved date. Failed checks or uploads keep existing copies and retry after ten minutes.</p>
+        </section>
+        <div class="backup-policy-details">
+          <details><summary>Files included</summary><ul><li>Workspace instructions: <code>AGENTS.md</code></li><li>Runtime documentation: Markdown files under <code>agent-runtime/</code></li><li>Work history: README and dated Markdown notes under <code>Reports/workspace-history/</code></li></ul></details>
+          <details><summary>Storage and retention</summary><ul><li>Local: <code>Data/workspace_guidance_backups/</code></li><li>Google Drive: <code>garden_of_zo/file_backups/workspace_guidance/</code></li><li>Keep the newest changed versions in each location. Older local ZIPs are removed and older Drive ZIPs move to Trash only after the replacement verifies in both locations.</li><li>The file schedule and version limit are currently fixed. Database backup settings apply separately.</li></ul></details>
+          <details><summary>Verification and recovery</summary><ul><li>Each ZIP is checked for integrity and restored into a temporary folder to verify its file checksums before upload. Drive checks confirm the uploaded ZIP matches.</li><li><strong>Backup records → View files</strong> lists the files and sizes saved in each ZIP.</li><li>Daily Drive checks cover the latest ZIP. Older versions show their previous verification date.</li><li>This covers workspace guidance. Application code, databases, private agent state and credentials follow their own backup policies.</li></ul></details>
         </div>
       </div>
     </dialog>

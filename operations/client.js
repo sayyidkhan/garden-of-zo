@@ -1019,6 +1019,17 @@ function renderBackupSchedule(loadSettings = false) {
   failures.hidden = !failures.childElementCount;
 }
 $("#open-backup-policy").addEventListener("click", () => {
+  if (current === "fileBackups") {
+    const row = snapshot?.fileBackups?.[0];
+    const limit = row?.keepCopies;
+    $("#file-backup-policy-retention").innerHTML = (Number.isSafeInteger(limit) && limit > 0 ? escape(limit) + " changed versions" : "Not recorded") + "<span>In each location</span>";
+    const dialog = $("#file-backup-policy-dialog");
+    for (const detail of dialog.querySelectorAll("details")) detail.open = false;
+    dialog.showModal();
+    dialog.scrollTop = 0;
+    return;
+  }
+
   renderBackupLimit(true);
   $("#backup-limit-feedback").textContent = "";
   const schedule = snapshot?.backupSchedule;
@@ -1034,6 +1045,8 @@ $("#open-backup-policy").addEventListener("click", () => {
   $("#backup-policy-dialog").showModal();
   $("#backup-policy-dialog").scrollTop = 0;
 });
+$("#close-file-backup-policy").addEventListener("click", () => $("#file-backup-policy-dialog").close());
+$("#file-backup-policy-dialog").addEventListener("close", () => $("#open-backup-policy").focus({ preventScroll: true }));
 $("#close-backup-policy").addEventListener("click", () => $("#backup-policy-dialog").close());
 $("#open-backup-schedule").addEventListener("click", () => {
   if (savingBackupSchedule) return;
@@ -1379,7 +1392,7 @@ $("#guidance-info-dialog").addEventListener("close", () => $("[data-guidance-inf
 async function checkGuidanceBackup() {
   if (checkingGuidance) return;
   checkingGuidance = true;
-  guidanceMessage = 'Checking files and saving any changes to Drive…';
+  guidanceMessage = 'Backing up files locally, then verifying the Google Drive copy…';
   render();
   try {
     let response = await fetch('/operations/api/guidance-backup', { method: 'POST', headers: { Accept: 'application/json', 'X-Garden-Action': 'backup-workspace-guidance' } });
@@ -1391,7 +1404,7 @@ async function checkGuidanceBackup() {
       result = await response.json();
       if (!response.ok) throw new Error('Backup status is unavailable. Refresh Garden.');
     }
-    if (result.running) guidanceMessage = 'Still checking. Refresh Garden to see the result.';
+    if (result.running) guidanceMessage = 'Backup is still running. Refresh Garden to see the result.';
     else guidanceMessage = result.error || (result.lastResult + (result.status === 'Saved to Drive' ? ' · saved to Google Drive.' : '.'));
     snapshot.fileBackups = [result];
   } catch (error) { guidanceMessage = error.message; }
@@ -1612,7 +1625,13 @@ function render() {
   $("#section-title").textContent = sections[current];
   $("#open-backup-selection").hidden = current !== "databases";
   $("#open-backup-schedule").hidden = current !== "databases";
-  $("#open-backup-policy").hidden = current !== "databases";
+  const fileBackupRunning = checkingGuidance || snapshot.fileBackups?.some(row => row.running);
+  $("#backup-files-now").hidden = current !== "fileBackups";
+  $("#backup-files-now").disabled = Boolean(fileBackupRunning);
+  $("#backup-files-now").textContent = fileBackupRunning ? "Backing up…" : "Back up now";
+
+  $("#open-backup-policy").hidden = !["databases", "fileBackups"].includes(current);
+  $("#open-backup-policy").setAttribute("aria-controls", current === "fileBackups" ? "file-backup-policy-dialog" : "backup-policy-dialog");
   if ($("#backup-schedule-dialog").open) renderBackupSchedule();
   const realms = current === "apps" || current === "agents";
   $("table").classList.toggle("realm-table", realms);
