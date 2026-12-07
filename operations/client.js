@@ -1389,6 +1389,13 @@ function showGuidanceInfo() {
 }
 $("#close-guidance-info").addEventListener("click", () => $("#guidance-info-dialog").close());
 $("#guidance-info-dialog").addEventListener("close", () => $("[data-guidance-info]")?.focus({ preventScroll: true }));
+async function guidanceBackupResponse(response) {
+  let result;
+  try { result = await response.json(); }
+  catch { throw new Error("Backup service returned an unexpected response (HTTP " + response.status + "). Refresh Garden and try again."); }
+  if (!response.ok) throw new Error(result.error || "Backup request could not finish (HTTP " + response.status + "). Try again.");
+  return result;
+}
 async function checkGuidanceBackup() {
   if (checkingGuidance) return;
   checkingGuidance = true;
@@ -1396,13 +1403,11 @@ async function checkGuidanceBackup() {
   render();
   try {
     let response = await fetch('/operations/api/guidance-backup', { method: 'POST', headers: { Accept: 'application/json', 'X-Garden-Action': 'backup-workspace-guidance' } });
-    let result = await response.json();
-    if (!response.ok) throw new Error(result.error || 'Backup check could not start. Try again.');
+    let result = await guidanceBackupResponse(response);
     for (let attempt = 0; result.running && attempt < 180; attempt++) {
       await new Promise(resolve => setTimeout(resolve, 2000));
       response = await fetch('/operations/api/guidance-backup', { headers: { Accept: 'application/json' } });
-      result = await response.json();
-      if (!response.ok) throw new Error('Backup status is unavailable. Refresh Garden.');
+      result = await guidanceBackupResponse(response);
     }
     if (result.running) guidanceMessage = 'Backup is still running. Refresh Garden to see the result.';
     else guidanceMessage = result.error || (result.lastResult + (result.status === 'Saved to Drive' ? ' · saved to Google Drive.' : '.'));

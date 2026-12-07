@@ -124,6 +124,11 @@ console.log('http://127.0.0.1:'+server.port);
             await expect(page.locator('#rows')).to_contain_text('Needs attention')
             await expect(page.locator('#rows')).to_contain_text('local ZIP is kept')
             await expect(page.get_by_role('link', name='Open ZIP in Drive')).to_have_count(0)
+            await page.route('**/operations/api/guidance-backup', lambda route: route.fulfill(status=405, content_type='text/plain', body='Method not allowed'))
+            await page.get_by_role('button', name='Back up now', exact=True).click()
+            await expect(page.locator('[data-guidance-feedback]')).to_contain_text('HTTP 405')
+            await expect(page.locator('[data-guidance-feedback]')).not_to_contain_text('Unexpected token')
+            await expect(page.get_by_role('button', name='Back up now', exact=True)).to_be_enabled()
             assert not errors, errors
             await browser.close()
             print(json.dumps({'checks': ['1440/390/320px layouts', 'Last check distinct from saved time', 'Verified Drive link', 'Async check action with protected header', 'Failure hides unverified link'], 'pageErrors': errors}))
