@@ -30,6 +30,8 @@ const glyph = section => '<svg viewBox="0 0 24 24" fill="none" stroke="currentCo
 let snapshot, current = "apps", busy = false;
 let staleRetries = 0;
 const collapsedDatabaseGroups = new Set();
+const collapsedWorkflowGroups = new Set();
+let workflowOrder = "grouped";
 const expandedDatabaseText = new Set();
 let databaseOrder = "grouped";
 const databaseQuickButtons = [...root.querySelectorAll("[data-db-quick]")];
@@ -81,6 +83,7 @@ function writeLocation() {
   const state = new URLSearchParams();
   if (current !== "apps") state.set("tab", current);
   if (databaseOrder === "all") state.set("dbOrder", "all");
+  if (workflowOrder === "all") state.set("wfOrder", "all");
   if ($("#search").value) state.set("q", $("#search").value);
   if ($("#filter").value) state.set("filter", $("#filter").value);
   if (current === "databases" && $("#owner").value) state.set("owner", $("#owner").value);
@@ -103,6 +106,11 @@ const ownerKey = row => row.owner || (row.systemOwnership ? "__system__" : row.b
 const ownerName = row => row.owner ? name(row.owner) : row.systemOwnership?.name || (row.backupOnly ? "Retained backups" : "Unmapped");
 const ownerOption = id => ({ __system__: "SYSTEM", __retained__: "Retained backups", __unmapped__: "Unmapped owner" })[id] || name(id);
 const link = (id, title) => id ? '<button class="entity" data-entity="' + escape(id) + '">' + escape(title || name(id)) + "</button>" : "Unmapped";
+const workflowStatusLabel = value => ({
+  active: "Active", enabled: "Active",
+  "registered-not-active": "Not active", paused: "Not active", disabled: "Not active", inactive: "Not active"
+})[value] || value || "Unknown";
+const workflowRunStatus = row => !row.lastRun?.status || row.lastRun.status === "unknown" ? "History unavailable" : row.lastRun.status;
 const status = value => {
   const tone = ["fatal", "error", "backoff", "exited", "degraded"].includes(value) ? "bad" : value === "running" ? "good" : ["unknown", "unmapped", "warning", "old snapshot"].includes(value) ? "warn" : "";
   return '<span class="badge ' + tone + '">' + escape(value || "unknown") + "</span>";
@@ -767,6 +775,56 @@ function updateDatabaseGroups() {
   toggle.setAttribute("aria-label", toggle.textContent + " database groups");
   toggle.disabled = groups.length === 0;
 }
+function workflowRow(row) {
+  const cells = [escape(categoryValue(row)), escape(roleValue(row)),
+    link(row.id) + "<small>" + escape(row.type) + "</small>",
+    entity(row.owner) ? link(row.owner, ownerName(row)) : row.owner ? "<strong>" + escape(ownerName(row)) + "</strong>" : escape(ownerName(row)),
+    "<small>" + escape(row.trigger) + "</small>", status(workflowStatusLabel(row.status)),
+    '<span title="' + escape(row.lastRun?.limitation || "") + '">' + escape(workflowRunStatus(row)) +
+      '</span><small>' + escape(row.lastRun?.lastAt ? when(row.lastRun.lastAt) + " SGT" : row.lastRun?.limitation || "No run history connected") + "</small>"];
+  return '<tr class="workflow-record">' + cells.map((cell, index) =>
+    '<td data-label="' + escape(definitions.workflows[index]) + '">' + cell + '</td>').join("") + '</tr>';
+}
+function workflowGroups(rows) {
+  const groups = new Map();
+  for (const row of rows) {
+    const key = ownerKey(row);
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(row);
+  }
+  return [...groups.entries()].sort((a, b) => collator.compare(ownerName(a[1][0]), ownerName(b[1][0]))).map(([key, group]) => {
+    const row = group[0];
+    const owner = entity(row.owner) ? link(row.owner, ownerName(row)) : escape(ownerName(row));
+    const ownership = entity(row.owner)?.ownership || rowOwnership(row);
+    const legend = ownership ? ownership.category + " / " + ownership.subcategory : "Ownership pending";
+    return '<tr class="workflow-group" data-workflow-group="' + escape(key) + '"><th colspan="' + tableKeys.workflows.length + '" scope="rowgroup">' +
+      '<div class="database-group-heading workflow-group-heading"><div class="database-group-summary">' +
+      '<span class="database-owner workflow-owner">' + owner + '</span><span class="database-ownership">' + escape(legend) + '</span>' +
+      '<span class="database-group-count"><span class="database-group-total"><span class="database-stat-value">' + group.length +
+      '</span> <span class="database-stat-label">' + (group.length === 1 ? 'workflow' : 'workflows') + '</span></span></span></div>' +
+      '<button type="button" class="database-group-link database-group-toggle" data-workflow-group-toggle aria-expanded="true">Collapse</button></div></th></tr>' +
+      group.map(workflowRow).join("");
+  }).join("");
+}
+function updateWorkflowGroups() {
+  const groups = [...root.querySelectorAll("[data-workflow-group]")];
+  for (const group of groups) {
+    const collapsed = collapsedWorkflowGroups.has(group.dataset.workflowGroup);
+    const button = group.querySelector("[data-workflow-group-toggle]");
+    const action = collapsed ? "Expand" : "Collapse";
+    button.textContent = action;
+    button.setAttribute("aria-expanded", String(!collapsed));
+    button.setAttribute("aria-label", action + " " + group.querySelector(".workflow-owner").textContent + " workflows");
+    for (let row = group.nextElementSibling; row?.matches(".workflow-record"); row = row.nextElementSibling) row.hidden = collapsed;
+  }
+  $("#workflow-tools").hidden = current !== "workflows";
+  $("#workflow-order").value = workflowOrder;
+  const toggle = $("#workflow-groups-toggle");
+  toggle.hidden = workflowOrder === "all";
+  toggle.textContent = groups.some(group => collapsedWorkflowGroups.has(group.dataset.workflowGroup)) ? "Expand all" : "Collapse all";
+  toggle.setAttribute("aria-label", toggle.textContent + " workflow groups");
+  toggle.disabled = groups.length === 0;
+}
 function highlightDatabase() {
   for (const record of root.querySelectorAll("[data-database-row]")) record.classList.toggle("is-selected", record.dataset.databaseRow === selectedId);
 }
@@ -1104,8 +1162,14 @@ function backupUpdateControls() {
   }
   for (const button of root.querySelectorAll("[data-update-backups]")) {
     button.disabled = updatingBackups || savingBackupPreference || deletingBackupCopy;
-    button.textContent = updatingBackups && !updatingBackupId ? "Backing up…" :
-      "Choose databases to backup…";
+    const busy = updatingBackups && !updatingBackupId;
+    const label = busy ? "Backing up…" : "Choose databases to backup…";
+    const desktopLabel = button.querySelector(".desktop-action-label");
+    if (desktopLabel) {
+      desktopLabel.textContent = label;
+      button.querySelector(".mobile-action-label").textContent = busy ? "Backing up…" : "Back up databases";
+      button.setAttribute("aria-label", label);
+    } else button.textContent = label;
   }
   for (const feedback of root.querySelectorAll("[data-backup-feedback]")) feedback.textContent = backupUpdateMessage;
 }
@@ -1420,7 +1484,7 @@ const definitions = {
   apps: ["App / destination", "Access", "Process state", "Service"],
   agents: ["Agent", "Role / runtime", "Process observation", "Registry state"],
   services: ["Service", "Process state", "Working directory", "Inventory mapping"],
-  workflows: ["Workflow", "Trigger", "Declared state", "Last run evidence"],
+  workflows: ["Category", "Sub-category", "Projects", "Owner", "Trigger", "Declared state", "Last run evidence"],
   databases: ["Database", "Purpose", "Size + WAL"],
   issues: ["Severity", "Finding", "Entity"]
 };
@@ -1434,8 +1498,8 @@ const columnDefinitions = {
   apps: [nameField("Name"), ...labelFields, field("access", "Access", row => row.access), field("status", "Process state", row => row.status)],
   agents: [nameField("Name"), ...labelFields, field("runtime", "Runtime", row => row.runtime), field("status", "Process state", row => row.status), field("enabled", "Registry state", row => row.enabled ? "Enabled" : "Disabled")],
   services: [nameField("Service"), field("status", "Process state", row => row.status), field("workdir", "Working directory", row => row.workdir), field("mapped", "Inventory mapping", row => row.mapped ? "Linked" : "Unmapped")],
-  workflows: [nameField("Workflow"), field("trigger", "Trigger", row => row.trigger), field("status", "Declared state", row => row.status),
-    field("lastRun", "Last run evidence", row => (row.lastRun?.status || "Unknown") + (row.lastRun?.lastAt ? " · " + when(row.lastRun.lastAt) : ""), { numeric: true, date: true, sortValue: row => { const value = row.lastRun?.lastAt; return value ? typeof value === "number" ? value * 1000 : Date.parse(value) || null : null; } })],
+  workflows: [...labelFields, nameField("Projects"), field("owner", "Owner", ownerName), field("trigger", "Trigger", row => row.trigger), field("status", "Declared state", row => workflowStatusLabel(row.status)),
+    field("lastRun", "Last run evidence", row => workflowRunStatus(row) + (row.lastRun?.lastAt ? " · " + when(row.lastRun.lastAt) : ""), { numeric: true, date: true, sortValue: row => { const value = row.lastRun?.lastAt; return value ? typeof value === "number" ? value * 1000 : Date.parse(value) || null : null; } })],
   databases: [field("name", "Database", displayName), field("owner", "Owner", ownerName), field("component", "Used by", databaseUsedBy), ...labelFields, field("size", "Size + WAL", row => row.bytes + row.walBytes, { numeric: true, format: value => bytes(Number(value)) }),
     field("remarks", "Remarks", row => row.remarks || "—")],
   issues: [field("severity", "Severity", row => row.severity), field("finding", "Finding", row => row.message), field("entity", "Entity", row => name(row.entity))]
@@ -1455,13 +1519,16 @@ columnDefinitions.databases.push(field("lastBackup", "Last backup", row => row.b
 columnDefinitions.databases.push(field("backedUpBy", "Backed up by", row => row.backedUpBy || "Not confirmed"));
 columnDefinitions.databases.push(field("backupCount", "Backup copies", row => (row.backupCopies || []).filter(copy => copy.retentionKind !== "retained").length, { numeric: true, format: value => value + (Number(value) === 1 ? " copy" : " copies"), relatedKeys: ["backupCount"] }));
 columnDefinitions.workflows.push(field("type", "Workflow type", row => row.type));
-for (const section of ["services", "workflows", "issues"]) columnDefinitions[section].push(...labelFields.map(column => section !== "issues" ? column : {
+for (const section of ["services", "issues"]) columnDefinitions[section].push(...labelFields.map(column => section !== "issues" ? column : {
   ...column, values: row => row.affected ? [...new Set(row.affected.map(entity).filter(Boolean).map(column.value))] : [column.value(row)]
 }));
 const seededLabels = new Set();
 function migrateFilters() {
   if (!snapshot) return;
   const state = columnControls.state;
+  if (current === "workflows" && state.filters.status) {
+    state.filters.status = [...new Set(state.filters.status.map(workflowStatusLabel))];
+  }
   for (const [key, aliases] of Object.entries({ category: { "Host system": "SYSTEM" }, subcategory: { Runtime: "RUNTIME", "Temporary files": "TEMPORARY" } })) {
     if (state.filters[key]) state.filters[key] = [...new Set(state.filters[key].map(value => aliases[value] || value))];
   }
@@ -1560,7 +1627,7 @@ function options() {
     current === "fileBackups" ? [["status", "Status", rows.map(r => r.status)]] :
     [["severity", "Severity", rows.map(r => r.severity)]];
   $("#filter").innerHTML = option("", "All records") + groups.map(([field, label, values]) =>
-    '<optgroup label="' + escape(label) + '">' + unique(values).map(v => option(field + ":" + v, label + ": " + v)).join("") + "</optgroup>").join("");
+    '<optgroup label="' + escape(label) + '">' + unique(values).map(v => option(field + ":" + v, label + ": " + (current === "workflows" && field === "status" ? workflowStatusLabel(v) : v))).join("") + "</optgroup>").join("");
   $("#filter").value = previous.filter;
   if (!$("#filter").selectedOptions.length) $("#filter").value = "";
   $("#owner-field").hidden = current !== "databases";
@@ -1641,6 +1708,8 @@ function render() {
   const realms = current === "apps" || current === "agents";
   $("table").classList.toggle("realm-table", realms);
   $("table").classList.toggle("database-table", current === "databases");
+  $("table").classList.toggle("workflow-table", current === "workflows");
+  root.classList.toggle("is-database-view", current === "databases");
   $("#head").hidden = realms || current === "issues";
   $("table").classList.toggle("findings-table", current === "issues");
   $("#notice").hidden = !snapshot.collectionError && (current === "issues" || !snapshot.issues.length);
@@ -1649,7 +1718,7 @@ function render() {
   const owner = $("#owner").value;
   const access = document.querySelector('[data-filter][aria-pressed="true"]').dataset.filter;
   migrateFilters();
-  const searchRows = snapshot[current].filter(row => !query || (JSON.stringify(row) + name(row.owner) + (current === "databases" ? databaseUsedBy(row) : "")).toLowerCase().includes(query));
+  const searchRows = snapshot[current].filter(row => !query || (JSON.stringify(row) + name(row.owner) + (current === "databases" ? databaseUsedBy(row) : current === "workflows" ? workflowStatusLabel(row.status) : "")).toLowerCase().includes(query));
   columnRows = searchRows;
   $("#database-tools").hidden = current !== "databases";
   if (current === "databases") {
@@ -1673,6 +1742,7 @@ function render() {
   tableKeys.databases = ["name", "purpose", ...databaseExtraColumns];
 
   $(".table-wrap").classList.toggle("database-scroll", current === "databases");
+  $(".table-wrap").classList.toggle("workflow-scroll", current === "workflows");
   $(".table-wrap").tabIndex = current === "databases" ? 0 : -1;
   $(".table-wrap").setAttribute("aria-label", current === "databases" ? "Database records" : "Inventory table");
   const oldColumns = $("table colgroup");
@@ -1699,7 +1769,10 @@ function render() {
   } else {
     columnControls.summary(filterSummary);
   }
-  $("#rows").innerHTML = (current === "databases" ? databaseOrder === "all" ? rows.map(databaseRow).join("") : databaseGroups(rows) : rows.map(row => {
+  let rowContent;
+  if (current === "databases") rowContent = databaseOrder === "all" ? rows.map(databaseRow).join("") : databaseGroups(rows);
+  else if (current === "workflows") rowContent = workflowOrder === "all" ? rows.map(workflowRow).join("") : workflowGroups(rows);
+  else rowContent = rows.map(row => {
     if (realms) {
       const realm = catalogue.find(r => (r.kind === "agent" ? "agent:" : "app:") + r.id === row.id);
       if (realm && cardTemplates.has(realm.id)) return catalogueCard(row, realm);
@@ -1713,11 +1786,12 @@ function render() {
     let cells;
     if (current === "fileBackups") cells = guidanceCells(row);
     if (current === "services") cells = [link(row.id) + projectLabel(row) + "<small>" + (row.pid ? "PID " + row.pid : "No observed PID") + "</small>", status(row.status), "<small>" + escape(row.workdir) + "</small>", row.mapped ? "Linked" : status("unmapped")];
-    if (current === "workflows") cells = [link(row.id) + projectLabel(row) + "<small>" + escape(row.type) + "</small>", "<small>" + escape(row.trigger) + "</small>", status(row.status), escape(row.lastRun?.status) + "<small>" + when(row.lastRun?.lastAt) + "</small>"];
     if (current === "issues") return '<tr><td colspan="3" class="finding-cell">' + findingDetails(row) + '</td></tr>';
     return "<tr>" + cells.map((cell, i) => '<td data-label="' + escape(definitions[current][i]) + '">' + cell + "</td>").join("") + "</tr>";
-  }).join("")) || '<tr><td colspan="' + tableKeys[current].length + '" class="empty">No matching records. Try another search or filter.</td></tr>';
+  }).join("");
+  $("#rows").innerHTML = rowContent || '<tr><td colspan="' + tableKeys[current].length + '" class="empty">No matching records. Try another search or filter.</td></tr>';
   updateDatabaseGroups();
+  updateWorkflowGroups();
   if (focusedBackupSetting || focusedBackupAction) {
     const id = CSS.escape(focusedBackupSetting || focusedBackupAction);
     const action = focusedBackupAction && $("#rows [data-refresh-backup=" + id + "]");
@@ -1727,8 +1801,8 @@ function render() {
   databaseTextObserver.disconnect();
   root.querySelectorAll("[data-database-text]").forEach(text => databaseTextObserver.observe(text));
   const total = current === "databases" ? " · " + bytes(rows.reduce((sum, r) => sum + r.bytes + r.walBytes, 0)) + " including WAL" : "";
-  const scheduleNote = current === "workflows" ? " · Zo Scheduled Tasks: saved list updated " + when(snapshot.coverage.automations.observedAt) + " SGT; run history unavailable." : "";
-  $("#caption").textContent = rows.length + " of " + snapshot[current].length + " records" + total + (current === "databases" ? databaseOrder === "all" ? " · Sorted across all projects" : " · Grouped by owner; sorted within each group" : "");
+  const scheduleNote = current === "workflows" ? " · Zo Scheduled Tasks: saved list updated " + when(snapshot.coverage.automations.observedAt) + " SGT; local run reports shown where available." : "";
+  $("#caption").innerHTML = escape(rows.length + " of " + snapshot[current].length + " records" + total) + (current === "databases" ? '<span class="database-caption-context">' + (databaseOrder === "all" ? " · Sorted across all projects" : " · Grouped by owner; sorted within each group") + '</span>' : "");
   $("#evidence-caption").textContent = (["services", "agents", "apps"].includes(current) ? "Running confirms a process exists; application health is not verified." : "") + scheduleNote;
   taskUpdateControls();
   backupUpdateControls();
@@ -1757,8 +1831,8 @@ function detail(id) {
 
   highlightDatabase();
   $("#detail-title").textContent = displayName(row);
-  const fields = Object.entries(row).filter(([key]) => !["id", "displayName"].includes(key) && (key !== "name" || row.displayName)).map(([key, value]) => [key === "name" ? "Filename" : key, value]);
-  $("#detail-body").innerHTML = "<dl>" + fields.map(([key,value]) => "<dt>" + escape(key.replace(/([A-Z])/g, " $1")) + "</dt><dd>" + (key === "owner" ? link(value) : key === "componentEntity" ? link(value, row.component) : key === "href" && /^https:\/\//.test(value) ? '<a target="_blank" rel="noreferrer" href="' + escape(value) + '">Open destination ↗</a>' : escape(typeof value === "object" ? JSON.stringify(value, null, 2) : value)) + "</dd>").join("") + "</dl>";
+  const fields = Object.entries(row).filter(([key]) => !["id", "displayName"].includes(key) && (key !== "name" || row.displayName)).map(([key, value]) => [key === "name" ? "Filename" : key, key === "status" && snapshot.workflows.includes(row) ? workflowStatusLabel(value) : value]);
+  $("#detail-body").innerHTML = "<dl>" + fields.map(([key,value]) => "<dt>" + escape(key.replace(/([A-Z])/g, " $1")) + "</dt><dd>" + (key === "owner" ? (entity(value) ? link(value) : escape(ownerName(row))) : key === "componentEntity" ? link(value, row.component) : key === "href" && /^https:\/\//.test(value) ? '<a target="_blank" rel="noreferrer" href="' + escape(value) + '">Open destination ↗</a>' : escape(typeof value === "object" ? JSON.stringify(value, null, 2) : value)) + "</dd>").join("") + "</dl>";
   for (const [direction, heading] of [["from", "Depends on / uses"], ["to", "Used by / affected consumers"]]) {
     const other = direction === "from" ? "to" : "from";
     const related = snapshot.dependencies.filter(d => d[direction] === id);
@@ -1855,6 +1929,23 @@ root.addEventListener("click", event => {
     writeLocation();
     render();
     quick.focus({ preventScroll: true });
+    return;
+  }
+  const workflowToggle = event.target.closest("[data-workflow-group-toggle]");
+  if (workflowToggle) {
+    const key = workflowToggle.closest("[data-workflow-group]").dataset.workflowGroup;
+    if (collapsedWorkflowGroups.has(key)) collapsedWorkflowGroups.delete(key);
+    else collapsedWorkflowGroups.add(key);
+    updateWorkflowGroups();
+    return;
+  }
+  if (event.target.closest("#workflow-groups-toggle")) {
+    const expand = [...root.querySelectorAll("[data-workflow-group]")].some(group => collapsedWorkflowGroups.has(group.dataset.workflowGroup));
+    for (const group of root.querySelectorAll("[data-workflow-group]")) {
+      if (expand) collapsedWorkflowGroups.delete(group.dataset.workflowGroup);
+      else collapsedWorkflowGroups.add(group.dataset.workflowGroup);
+    }
+    updateWorkflowGroups();
     return;
   }
   const groupToggle = event.target.closest("[data-database-group-toggle]");
@@ -2035,6 +2126,11 @@ $("#search").addEventListener("input", () => { writeLocation(); render(); });
 $("#filter").addEventListener("change", () => { writeLocation(); render(); });
 $("#owner").addEventListener("change", () => { writeLocation(); render(); });
 $("#sort").addEventListener("change", () => { columnControls.clearSort(); options(); writeLocation(); render(); });
+$("#workflow-order").addEventListener("change", event => {
+  workflowOrder = event.target.value === "all" ? "all" : "grouped";
+  writeLocation();
+  render();
+});
 $("#database-order").addEventListener("change", event => {
   databaseOrder = event.target.value;
   writeLocation();
@@ -2054,6 +2150,7 @@ function sync() {
   const savedQuick = state.get("dbQuick");
   const legacyCopyStatus = Object.hasOwn(reviewCopyStatuses, savedQuick) ? reviewCopyStatuses[savedQuick] : undefined;
   databaseOrder = state.get("dbOrder") === "all" ? "all" : "grouped";
+  workflowOrder = state.get("wfOrder") === "all" ? "all" : "grouped";
   const savedColumns = [...new Set((state.get("dbColumns") || "").split(",").map(key => key === "backupEnabled" ? "backupStatus" : key === "type" ? "component" : key === "wal" ? "size" : ["backedUpBy", "lastBackup"].includes(key) ? "backupOverview" : key).filter(key => databaseExtraFields.includes(key)))];
   databaseExtraColumns = ["2", "3", "4", "5", "6", "7", "8"].includes(layout) ? savedColumns : [...new Set([...databasePresets[databaseView], ...savedColumns])];
   if (!["3", "4", "5", "6", "7", "8"].includes(layout)) databaseExtraColumns.sort((a, b) => databaseExtraFields.indexOf(a) - databaseExtraFields.indexOf(b));

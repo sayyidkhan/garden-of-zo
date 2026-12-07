@@ -10,6 +10,7 @@ import xmlrpc.client
 from pathlib import Path
 from urllib.parse import quote
 
+from workflow_evidence import workflow_evidence
 from database_backups import EVIDENCE, ORIN, garden_snapshot_location, native_backup, native_backup_root, verified_evidence
 
 ROOT = Path("/home/workspace")
@@ -216,7 +217,7 @@ def main():
     services = service_inventory()
     databases, coverage = database_inventory(services)
     print(json.dumps({"services": services, "databases": databases, "coverage": coverage,
-                      "issues": issues, "youtubeEvidence": youtube_evidence()}))
+                      "issues": issues, "youtubeEvidence": youtube_evidence(), "workflowEvidence": workflow_evidence()}))
 
 
 if __name__ == "__main__":

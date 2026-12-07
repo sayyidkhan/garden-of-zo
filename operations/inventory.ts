@@ -217,7 +217,10 @@ export async function collectInventory(configs: RouterConfig[], discover = disco
       for (const agent of entry.availableTo || []) relate(id, "agent:" + agent, "available to agent");
       workflows.push({ id, name: entry.displayName, description: entry.description, owner, type: "registered",
         status: entry.availability, trigger: definition.spec?.trigger?.type || "on demand",
-        lastRun: entry.id === "youtube-research" ? host.youtubeEvidence : { status: "unknown", lastAt: null },
+        lastRun: entry.id === "youtube-research" ? host.youtubeEvidence : host.workflowEvidence?.[id] || {
+          status: entry.availability === "registered-not-active" ? "Not active" : "History unavailable", lastAt: null,
+          limitation: "No run history is connected for this workflow."
+        },
         source: join(kingdom, entry.definition) });
     }
     if (workflows.some(w => w.id === "workflow:youtube-research")) {
@@ -235,14 +238,23 @@ export async function collectInventory(configs: RouterConfig[], discover = disco
     const snapshot = JSON.parse(await readFile(join(import.meta.dir, "automations.local.json"), "utf8"));
     const age = Date.now() - Date.parse(snapshot.observedAt);
     automationCoverage = { status: age > 86400_000 ? "stale snapshot" : "snapshot", observedAt: snapshot.observedAt,
-      note: "Zo Scheduled Tasks is a saved list. Use Update task list in the Needs attention finding when this list is outdated. Task run history is unavailable; Refresh only reloads Garden’s inventory." };
+      note: "Zo Scheduled Tasks is a saved list. Use Update task list in the Needs attention finding when this list is outdated. Zo provides no task execution history; available local run reports are collected separately. Refresh reloads Garden’s inventory." };
+    const taskOwners: Record<string, string> = {
+      "Daily Zo Usage Database Size Check": "service:zo-usage",
+      "Hourly Bastion Doctor and Safe Cleric Auto-Heal": "agent:bastion",
+      "Kensho Outcome Notifier": "agent:kensho",
+      "Monitor OpenZo Website Updates": "service:openzo",
+      "Daily Codex Session Cleanup": "service:zo-usage",
+      "monthly agents.md workspace guidance review": "Zo Agent"
+    };
     for (const entry of snapshot.automations) {
       const id = "automation:" + entry.id;
-      workflows.push({ id, name: entry.name, type: "automation", status: entry.active ? "enabled" : "paused",
-        trigger: entry.schedule, lastRun: { status: "unknown", lastAt: null }, source: "Zo Scheduled Tasks (saved list)" });
-      const owner = /Orin/.test(entry.name) ? "orin" : /Bastion/.test(entry.name) ? "bastion" : /Kensho/.test(entry.name) ? "kensho" : null;
-      if (owner) relate(id, "agent:" + owner, "automation title");
-      if (/Zo Usage/.test(entry.name)) relate(id, "service:zo-usage", "automation title");
+      const owner = taskOwners[entry.name] || null;
+      workflows.push({ id, name: entry.name, owner, type: "automation", status: entry.active ? "enabled" : "paused",
+        trigger: entry.schedule, lastRun: host.workflowEvidence?.[entry.name] || {
+          status: "History unavailable", lastAt: null, limitation: "Zo does not expose scheduled-task run history."
+        }, source: "Zo Scheduled Tasks (saved list)" });
+      if (owner && owner !== "Zo Agent") relate(id, owner, "documented scheduled task owner");
     }
   } catch { automationCoverage = { status: "unavailable", observedAt: null }; }
   if (["unavailable", "stale snapshot"].includes(automationCoverage.status)) issues.push({
@@ -339,6 +351,12 @@ export async function collectInventory(configs: RouterConfig[], discover = disco
     if (!["running", "stopped"].includes(s.status)) issues.push({ severity: s.status === "unknown" ? "warning" : "error", entity: s.id, message: s.name + " is " + s.status + "." });
     s.mapped = dependencies.some(d => d.to === s.id) || Boolean(servicePresentation[s.serviceName || s.name]?.project);
     if (!s.mapped) issues.push({ severity: "info", entity: s.id, message: s.name + " is discovered but has no project, app, agent or workflow mapping." });
+  }
+  for (const workflow of workflows) {
+    if (!workflow.owner) issues.push({ severity: "warning", entity: workflow.id,
+      message: workflow.name + " needs an owner.",
+      reason: "No responsible agent or project has been recorded for this workflow.",
+      nextStep: "Confirm the responsible owner and record the assignment in Garden's workflow ownership mapping." });
   }
   const unknownOwners = databases.filter(d => !d.owner && d.category === "application").length;
   for (const row of [...apps, ...agents, ...services, ...workflows]) {

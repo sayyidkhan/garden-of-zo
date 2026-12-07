@@ -379,7 +379,7 @@
 }
 
 #inventory .database-group-heading { display:flex; align-items:center; flex-wrap:wrap; gap:8px 16px; text-transform:none; letter-spacing:normal }
-#inventory table.database-table .database-group th { padding:10px 12px; background:rgba(138,199,180,.035) }
+#inventory :is(table.database-table .database-group,table.workflow-table .workflow-group) th { padding:10px 12px; background:rgba(138,199,180,.035) }
 #inventory .database-group-heading .database-owner,#inventory .database-group-heading .entity { font-size:14px; color:#e2eae4 }
 #inventory .database-group-count { display:flex; flex-wrap:wrap; gap:4px 10px; margin-left:auto; color:#8ea9a1; font-size:11px; font-weight:400 }
 #inventory .database-group-count > span { white-space:nowrap }
@@ -392,7 +392,7 @@
 #inventory .database-name:focus-visible,#inventory .database-backup-toggle:focus-visible { outline:2px solid var(--gold); outline-offset:4px; border-radius:3px }
 @media(max-width:600px) {
   #inventory table.database-table .database-group { display:block; padding:0; margin:18px 0 0; border:0; border-radius:0; background:none }
-  #inventory table.database-table .database-group th { display:block; padding:12px 0; border:0 }
+  #inventory :is(table.database-table .database-group,table.workflow-table .workflow-group) th { display:block; padding:12px 0; border:0 }
   #inventory .database-group-heading { gap:6px 12px }
   #inventory .database-group-count { font-size:11px }
   #inventory table.database-table .database-record { gap:8px 14px; padding:12px 14px; margin:0 0 8px; border-radius:10px }
@@ -495,7 +495,7 @@
 #inventory .database-scroll .backup-path { flex-direction:column; padding:0; border:0; background:none; gap:6px; margin:6px 0 }
 #inventory .database-scroll .backup-path code { white-space:normal; overflow-wrap:anywhere; font-size:12px }
 #inventory .database-scroll .backup-path .button { align-self:flex-start; min-height:36px; font-size:11px }
-#inventory .database-scroll .database-group-heading { position:sticky; left:16px; width:max-content; max-width:calc(100vw - 80px); flex-wrap:wrap }
+#inventory :is(.database-scroll,.workflow-scroll) .database-group-heading { position:sticky; left:16px; width:max-content; max-width:calc(100vw - 80px); flex-wrap:wrap }
 #inventory .database-scroll .database-record.is-selected td { background:#18373b }
 @media(max-width:600px) {
   #inventory .database-scroll table.database-table thead th:first-child,
@@ -577,9 +577,9 @@
   #inventory .database-scroll table.database-table colgroup,
   #inventory .database-scroll table.database-table thead { display:none }
   #inventory .database-scroll table.database-table tr.database-group { display:block; margin:18px 0 8px }
-  #inventory .database-scroll table.database-table tr.database-group th { display:block; width:100%; min-width:0; padding:8px 12px 12px; box-sizing:border-box; background:#142e33; border:1px solid #3c5655; border-top:2px solid var(--gold); border-radius:8px; text-align:left }
-  #inventory .database-scroll .database-group-heading { position:static; width:100%; max-width:100%; gap:6px 12px }
-  #inventory .database-scroll .database-group-heading .database-owner { flex-basis:100% }
+  #inventory :is(.database-scroll table.database-table tr.database-group,.workflow-scroll table.workflow-table tr.workflow-group) th { display:block; width:100%; min-width:0; padding:8px 12px 12px; box-sizing:border-box; background:#142e33; border:1px solid #3c5655; border-top:2px solid var(--gold); border-radius:8px; text-align:left }
+  #inventory :is(.database-scroll,.workflow-scroll) .database-group-heading { position:static; width:100%; max-width:100%; gap:6px 12px }
+  #inventory :is(.database-scroll,.workflow-scroll) .database-group-heading .database-owner { flex-basis:100% }
   #inventory .database-scroll table.database-table tr.database-record { display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); column-gap:12px; padding:14px; margin:0 0 12px; border:1px solid var(--line); border-radius:12px; background:#10282d }
   #inventory .database-scroll table.database-table .database-record td,
   #inventory .database-scroll table.database-table .database-record td:first-child,
@@ -622,7 +622,7 @@
 @media(max-width:600px) { #inventory .database-schedule-link { min-height:44px } }
 
 @media(max-width:600px) {
-  #inventory .database-scroll .database-group-count { flex-basis:100%; margin-left:0; font-size:12px }
+  #inventory :is(.database-scroll,.workflow-scroll) .database-group-count { flex-basis:100%; margin-left:0; font-size:12px }
 }
 
 @media(max-width:600px) {
@@ -639,27 +639,27 @@
 #inventory #database-group-controls { display:inline-flex; align-items:center; flex:none; margin-left:4px }
 #inventory #database-group-controls .database-group-link { min-height:44px; min-width:72px; padding:0; font-size:13px }
 #inventory #database-group-controls button:disabled { cursor:default; opacity:.45 }
-#inventory .database-scroll .database-group-heading { display:grid; grid-template-columns:minmax(0,1fr) auto; width:var(--database-group-width,100%); max-width:calc(var(--database-table-min) - 32px); gap:12px }
+#inventory :is(.database-scroll,.workflow-scroll) .database-group-heading { display:grid; grid-template-columns:minmax(0,1fr) auto; width:var(--database-group-width,100%); max-width:calc(var(--database-table-min) - 32px); gap:12px }
 #inventory .database-group-summary { display:flex; align-items:center; flex-wrap:wrap; gap:6px 16px; min-width:0 }
 #inventory .database-group-count { margin-left:0 }
 #inventory .database-group-link { display:inline-flex; align-items:center; justify-content:center; border:0; border-radius:0; background:none; color:var(--muted); white-space:nowrap; font:500 12px var(--sans); min-height:32px; padding:0 4px; text-decoration:underline; text-underline-offset:3px }
 #inventory .database-group-link:not(:disabled):hover { color:var(--gold) }
 #inventory .database-group-toggle { align-self:center }
 @media(max-width:600px) {
-  #inventory .database-scroll .database-group-heading { width:100%; max-width:100%; gap:0 8px; align-items:start }
+  #inventory :is(.database-scroll,.workflow-scroll) .database-group-heading { width:100%; max-width:100%; gap:0 8px; align-items:start }
   #inventory .database-group-summary { display:contents }
   #inventory .database-group-summary .database-owner { grid-column:1; align-self:center }
-  #inventory .database-scroll .database-group-heading .database-owner,
-  #inventory .database-scroll .database-group-heading .database-owner .entity { color:#f1f5ed; font-size:17px; font-weight:700; line-height:1.35; overflow-wrap:anywhere }
-  #inventory .database-scroll .database-group-heading .database-ownership { grid-column:1 / -1; color:#a7bdb5; font-size:12px; font-weight:400; line-height:1.4; padding-bottom:10px }
-  #inventory .database-scroll .database-group-heading .database-group-count { grid-column:1 / -1; display:grid; grid-template-columns:.85fr 1.15fr 1fr; width:100%; color:#b8cdc3; line-height:1.4; gap:0; padding-top:10px; border-top:1px solid #3c5655 }
-  #inventory .database-scroll .database-group-count > span { display:flex; flex-direction:column; gap:3px; min-width:0; padding-left:10px; border-left:1px solid #3c5655; white-space:normal }
-  #inventory .database-scroll .database-group-count > .database-group-total { flex-direction:column-reverse; padding-left:0; border-left:0 }
-  #inventory .database-scroll .database-group-count > span + span::before { content:none }
-  #inventory .database-scroll .database-stat-label { font-size:12px; font-weight:400; text-transform:none; color:#a7bdb5 }
-  #inventory .database-scroll .database-group-total .database-stat-label { text-transform:capitalize }
-  #inventory .database-scroll .database-stat-value { font-size:14px; font-weight:600; color:#f1f5ed; font-variant-numeric:tabular-nums; overflow-wrap:anywhere }
-  #inventory .database-scroll .database-group-heading .database-group-toggle { color:#b8cdc3; align-self:start; font-size:12px }
+  #inventory :is(.database-scroll,.workflow-scroll) .database-group-heading .database-owner,
+  #inventory :is(.database-scroll,.workflow-scroll) .database-group-heading .database-owner .entity { color:#f1f5ed; font-size:17px; font-weight:700; line-height:1.35; overflow-wrap:anywhere }
+  #inventory :is(.database-scroll,.workflow-scroll) .database-group-heading .database-ownership { grid-column:1 / -1; color:#a7bdb5; font-size:12px; font-weight:400; line-height:1.4; padding-bottom:10px }
+  #inventory :is(.database-scroll,.workflow-scroll) .database-group-heading .database-group-count { grid-column:1 / -1; display:grid; grid-template-columns:.85fr 1.15fr 1fr; width:100%; color:#b8cdc3; line-height:1.4; gap:0; padding-top:10px; border-top:1px solid #3c5655 }
+  #inventory :is(.database-scroll,.workflow-scroll) .database-group-count > span { display:flex; flex-direction:column; gap:3px; min-width:0; padding-left:10px; border-left:1px solid #3c5655; white-space:normal }
+  #inventory :is(.database-scroll,.workflow-scroll) .database-group-count > .database-group-total { flex-direction:column-reverse; padding-left:0; border-left:0 }
+  #inventory :is(.database-scroll,.workflow-scroll) .database-group-count > span + span::before { content:none }
+  #inventory :is(.database-scroll,.workflow-scroll) .database-stat-label { font-size:12px; font-weight:400; text-transform:none; color:#a7bdb5 }
+  #inventory :is(.database-scroll,.workflow-scroll) .database-group-total .database-stat-label { text-transform:capitalize }
+  #inventory :is(.database-scroll,.workflow-scroll) .database-stat-value { font-size:14px; font-weight:600; color:#f1f5ed; font-variant-numeric:tabular-nums; overflow-wrap:anywhere }
+  #inventory :is(.database-scroll,.workflow-scroll) .database-group-heading .database-group-toggle { color:#b8cdc3; align-self:start; font-size:12px }
   #inventory .database-group-toggle { grid-column:2; grid-row:1 }
   #inventory .database-group-link { min-height:44px }
   #inventory #database-group-controls .database-group-link { font-size:12px; min-width:68px }
@@ -1018,3 +1018,45 @@
 #inventory #file-backup-policy-dialog code { white-space:normal; overflow-wrap:anywhere }
 #inventory #file-backup-policy-dialog .dialog-head .button { flex:none; white-space:nowrap }
 @media(max-width:600px) { #inventory #file-backup-policy-dialog h2 { font-size:24px } }
+
+#inventory .mobile-action-label { display:none }
+@media(max-width:600px) {
+  #inventory.is-database-view .inventory-result-heading { display:grid; grid-template-columns:minmax(0,1fr); gap:16px; width:100% }
+  #inventory.is-database-view .inventory-actions { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); width:100%; gap:8px }
+  #inventory.is-database-view #inventory-stale { grid-column:1 / -1; justify-self:start }
+  #inventory.is-database-view .inventory-actions .button { width:100%; height:44px; min-height:44px; padding:8px; font-size:12px }
+  #inventory.is-database-view #open-backup-selection { border-color:#8e8059; color:var(--gold) }
+  #inventory.is-database-view .desktop-action-label { display:none }
+  #inventory.is-database-view .mobile-action-label { display:inline }
+  #inventory.is-database-view .database-caption-context { display:none }
+  #inventory.is-database-view .directory-refine { gap:8px; margin-bottom:12px }
+  #inventory.is-database-view .directory-search label { position:absolute; width:1px; height:1px; padding:0; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap }
+  #inventory.is-database-view .directory-refine .column-launcher { font-size:12px; padding:10px; border-radius:8px }
+  #inventory.is-database-view #database-tools { display:grid; grid-template-columns:minmax(0,1fr); gap:12px }
+  #inventory.is-database-view .database-quick-filters { display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:6px }
+  #inventory.is-database-view .database-quick-filters button { grid-column:span 2; justify-content:space-between; border-radius:8px; padding:8px; font-size:11px; line-height:1.3; min-width:0 }
+  #inventory.is-database-view .database-quick-filters button:nth-child(n+4) { grid-column:span 3 }
+  #inventory.is-database-view .database-quick-filters button span { font-variant-numeric:tabular-nums; font-size:11px }
+  #inventory.is-database-view .database-view-actions { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:12px; width:100%; margin:0 }
+  #inventory.is-database-view .database-order-label { min-width:0 }
+  #inventory.is-database-view .database-order-label>span { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0,0,0,0) }
+  #inventory.is-database-view #database-order { width:100%; font-size:12px }
+  #inventory.is-database-view #database-groups-toggle { min-height:44px; font-size:12px }
+}
+
+#inventory #workflow-tools { display:flex; justify-content:flex-end; align-items:center; gap:16px; margin-bottom:16px }
+#inventory #workflow-order { min-height:44px; padding:8px 12px; border:1px solid var(--line); border-radius:8px; background:#10282d; color:var(--text); font:inherit; max-width:100% }
+#inventory .workflow-scroll .workflow-group-heading { position:static; width:100%; max-width:100% }
+#inventory .workflow-group-heading button { min-height:44px }
+@media(max-width:600px) {
+  #inventory #workflow-tools { justify-content:space-between; gap:12px }
+  #inventory #workflow-tools .database-order-label { min-width:0 }
+  #inventory #workflow-order { min-width:0; width:100% }
+  #inventory #workflow-groups-toggle { min-height:44px; white-space:nowrap }
+  #inventory table.workflow-table tr.workflow-group { padding:0; margin:18px 0 8px; border:0 }
+  #inventory table.workflow-table tr.workflow-record { box-sizing:border-box; padding:12px; margin:8px 0; border:1px solid var(--line); border-radius:8px; background:#10282d }
+}
+
+@media(max-width:600px) {
+  #inventory .workflow-scroll .workflow-group-heading .database-group-count { grid-template-columns:minmax(0,1fr) }
+}
