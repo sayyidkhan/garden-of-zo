@@ -84,6 +84,27 @@ class WorkflowEvidenceTests(unittest.TestCase):
         self.assertEqual(entry["lastAt"], "2026-12-01T09:05:00+08:00")
         self.assertNotIn("Private work log", json.dumps(entry))
 
+    def test_durik_reads_latest_review_date_without_returning_findings(self):
+        folder = "Start/pal/pal-agent-durik/var/"
+        self.write(folder + "reviews/first.json", {"generatedAt": "2026-10-15T01:00:00Z",
+                                                 "findings": ["private review content"]})
+        self.write(folder + "reviews/last.json", {"generatedAt": "2026-10-16T01:00:00Z",
+                                                "summary": "private review content"})
+        evidence = workflow_evidence(self.root)
+        review = evidence["workflow:security-review"]
+        self.assertEqual(review["status"], "Review recorded")
+        self.assertTrue(review["lastAt"].startswith("2026-10-16"))
+        self.assertNotIn("private review content", json.dumps(evidence))
+        self.assertEqual(evidence["workflow:security-knowledge-learning"]["status"], "No learning records")
+
+    def test_durik_learning_date_does_not_claim_activation(self):
+        self.write("Start/pal/pal-agent-durik/var/knowledge-candidates/candidate.json",
+                   {"createdAt": "2026-12-08T01:00:00Z", "status": "pending-founder-review",
+                    "sanitisedLesson": "private lesson content"})
+        entry = workflow_evidence(self.root)["workflow:security-knowledge-learning"]
+        self.assertEqual(entry["status"], "Learning candidate recorded")
+        self.assertNotIn("private lesson content", json.dumps(entry))
+
     def test_incomplete_jobs_do_not_claim_a_latest_success(self):
         jobs = "Start/pal/pal-workflow-socialmediawhisperer/.runtime/jobs/"
         self.write(jobs + "good.json", {"updated_at": "2026-12-06T10:00:00Z", "state": "succeeded"})

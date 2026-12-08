@@ -110,7 +110,18 @@ const workflowStatusLabel = value => ({
   active: "Active", enabled: "Active", "on-demand": "On demand",
   "registered-not-active": "Not active", paused: "Not active", disabled: "Not active", inactive: "Not active"
 })[value] || value || "Unknown";
-const workflowRunStatus = row => !row.lastRun?.status || row.lastRun.status === "unknown" ? "History unavailable" : row.lastRun.status;
+const workflowStatus = value => {
+  const label = workflowStatusLabel(value);
+  const tone = { Active: "active", "Not active": "inactive", "On demand": "on-demand" }[label] || "unknown";
+  return '<span class="workflow-status" data-workflow-status="' + tone + '">' + escape(label) + '</span>';
+};
+const workflowRunEvidence = row => {
+  const run = row.lastRun || {};
+  const value = typeof run.lastAt === "number" ? run.lastAt * 1000 : Date.parse(run.lastAt || "");
+  const date = Number.isFinite(new Date(value).getTime()) && value > 0 ? value : null;
+  return { text: date ? when(run.lastAt) + " SGT" : "No history", date };
+};
+const workflowRunText = row => workflowRunEvidence(row).text;
 const status = value => {
   const tone = ["fatal", "error", "backoff", "exited", "degraded"].includes(value) ? "bad" : value === "running" ? "good" : ["unknown", "unmapped", "warning", "old snapshot"].includes(value) ? "warn" : "";
   return '<span class="badge ' + tone + '">' + escape(value || "unknown") + "</span>";
@@ -776,14 +787,16 @@ function updateDatabaseGroups() {
   toggle.disabled = groups.length === 0;
 }
 function workflowRow(row) {
-  const cells = [escape(categoryValue(row)), escape(roleValue(row)),
-    link(row.id) + "<small>" + escape(row.type) + "</small>",
-    entity(row.owner) ? link(row.owner, ownerName(row)) : row.owner ? "<strong>" + escape(ownerName(row)) + "</strong>" : escape(ownerName(row)),
-    "<small>" + escape(row.trigger) + "</small>", status(workflowStatusLabel(row.status)),
-    '<span title="' + escape(row.lastRun?.limitation || "") + '">' + escape(workflowRunStatus(row)) +
-      '</span><small>' + escape(row.lastRun?.lastAt ? when(row.lastRun.lastAt) + " SGT" : row.lastRun?.limitation || "No run history connected") + "</small>"];
-  return '<tr class="workflow-record">' + cells.map((cell, index) =>
-    '<td data-label="' + escape(definitions.workflows[index]) + '">' + cell + '</td>').join("") + '</tr>';
+  const evidence = workflowRunEvidence(row);
+  const cells = {
+    name: link(row.id) + "<small>" + escape(row.type) + "</small>",
+    category: escape(categoryValue(row)), subcategory: escape(roleValue(row)),
+    owner: entity(row.owner) ? link(row.owner, ownerName(row)) : row.owner ? "<strong>" + escape(ownerName(row)) + "</strong>" : escape(ownerName(row)),
+    trigger: "<small>" + escape(row.trigger) + "</small>", status: workflowStatus(row.status),
+    lastRun: '<span title="' + escape([row.lastRun?.status, row.lastRun?.limitation].filter(value => value && value !== "unknown").join(" · ")) + '">' + escape(evidence.text) + '</span>'
+  };
+  return '<tr class="workflow-record">' + tableKeys.workflows.map(key =>
+    '<td data-label="' + escape(columnDefinitions.workflows.find(column => column.key === key).label) + '">' + cells[key] + '</td>').join("") + '</tr>';
 }
 function workflowGroups(rows) {
   const groups = new Map();
@@ -1484,7 +1497,7 @@ const definitions = {
   apps: ["App / destination", "Access", "Process state", "Service"],
   agents: ["Agent", "Role / runtime", "Process observation", "Registry state"],
   services: ["Service", "Process state", "Working directory", "Inventory mapping"],
-  workflows: ["Category", "Sub-category", "Projects", "Owner", "Trigger", "Status", "Last run evidence"],
+  workflows: ["Projects", "Category", "Sub-category", "Owner", "Trigger", "Status", "Last run evidence"],
   databases: ["Database", "Purpose", "Size + WAL"],
   issues: ["Severity", "Finding", "Entity"]
 };
@@ -1498,8 +1511,8 @@ const columnDefinitions = {
   apps: [nameField("Name"), ...labelFields, field("access", "Access", row => row.access), field("status", "Process state", row => row.status)],
   agents: [nameField("Name"), ...labelFields, field("runtime", "Runtime", row => row.runtime), field("status", "Process state", row => row.status), field("enabled", "Registry state", row => row.enabled ? "Enabled" : "Disabled")],
   services: [nameField("Service"), field("status", "Process state", row => row.status), field("workdir", "Working directory", row => row.workdir), field("mapped", "Inventory mapping", row => row.mapped ? "Linked" : "Unmapped")],
-  workflows: [...labelFields, nameField("Projects"), field("owner", "Owner", ownerName), field("trigger", "Trigger", row => row.trigger), field("status", "Status", row => workflowStatusLabel(row.status)),
-    field("lastRun", "Last run evidence", row => workflowRunStatus(row) + (row.lastRun?.lastAt ? " · " + when(row.lastRun.lastAt) : ""), { numeric: true, date: true, sortValue: row => { const value = row.lastRun?.lastAt; return value ? typeof value === "number" ? value * 1000 : Date.parse(value) || null : null; } })],
+  workflows: [nameField("Projects"), ...labelFields, field("owner", "Owner", ownerName), field("trigger", "Trigger", row => row.trigger), field("status", "Status", row => workflowStatusLabel(row.status)),
+    field("lastRun", "Last run evidence", workflowRunText, { numeric: true, date: true, sortValue: row => workflowRunEvidence(row).date })],
   databases: [field("name", "Database", displayName), field("owner", "Owner", ownerName), field("component", "Used by", databaseUsedBy), ...labelFields, field("size", "Size + WAL", row => row.bytes + row.walBytes, { numeric: true, format: value => bytes(Number(value)) }),
     field("remarks", "Remarks", row => row.remarks || "—")],
   issues: [field("severity", "Severity", row => row.severity), field("finding", "Finding", row => row.message), field("entity", "Entity", row => name(row.entity))]
@@ -1740,6 +1753,7 @@ function render() {
   }
   const rows = sortRows(columnControls.filter(columnRows));
   tableKeys.databases = ["name", "purpose", ...databaseExtraColumns];
+  tableKeys.workflows = ["name", "category", "subcategory", ...(workflowOrder === "all" ? ["owner"] : []), "trigger", "status", "lastRun"];
 
   $(".table-wrap").classList.toggle("database-scroll", current === "databases");
   $(".table-wrap").classList.toggle("workflow-scroll", current === "workflows");

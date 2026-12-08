@@ -59,13 +59,20 @@ console.log('http://127.0.0.1:'+server.port);
             records = page.locator(".workflow-record")
             await expect(groups).to_have_count(4)
             await expect(records).to_have_count(5)
+            assert await page.locator('#head [data-column-key]').evaluate_all("nodes => nodes.map(n => n.dataset.columnKey)") == ["name", "category", "subcategory", "trigger", "status", "lastRun"]
+            await expect(records.first.locator('td')).to_have_count(6)
+            await expect(records.first.locator('td').first).to_have_attribute("data-label", "Projects")
+            await expect(page.locator('.workflow-record td[data-label="Owner"]')).to_have_count(0)
+            await expect(groups.first.locator('th')).to_have_attribute("colspan", "6")
             report = page.locator(".workflow-record").filter(has_text="Beta project").locator('td[data-label="Last run evidence"]')
-            await expect(report).to_contain_text("Succeeded")
+            await expect(report).to_have_text("7 Dec 2026, 9:00 am SGT")
             await expect(report).to_contain_text("SGT")
             missing = page.locator(".workflow-record").filter(has_text="Zulu project").locator('td[data-label="Last run evidence"]')
-            await expect(missing).to_contain_text("History unavailable")
-            await expect(missing).to_contain_text("Zo does not expose")
+            await expect(missing).to_have_text("No history")
             assert "Unknown" not in await missing.inner_text()
+            inactive = page.locator(".workflow-record").filter(has_text="Alpha project").locator('td[data-label="Last run evidence"]')
+            await expect(inactive).to_have_text("No history")
+            await expect(report.locator("span")).to_have_attribute("title", "Succeeded · Latest saved job update.")
 
             alpha = page.locator('[data-workflow-group="agent:alpha"]')
             await expect(alpha).to_contain_text("2 workflows")
@@ -87,6 +94,9 @@ console.log('http://127.0.0.1:'+server.port);
 
             await page.locator("#workflow-order").select_option("all")
             await expect(groups).to_have_count(0)
+            assert await page.locator('#head [data-column-key]').evaluate_all("nodes => nodes.map(n => n.dataset.columnKey)") == ["name", "category", "subcategory", "owner", "trigger", "status", "lastRun"]
+            await expect(page.locator('.workflow-record td[data-label="Owner"]')).to_have_count(5)
+            await expect(records.first.locator('td')).to_have_count(7)
             await expect(page.locator(".workflow-record:visible")).to_have_count(5)
             await expect(page.locator("#workflow-groups-toggle")).to_be_hidden()
             names = await page.locator('.workflow-record td[data-label="Projects"] button').all_text_contents()
@@ -102,6 +112,8 @@ console.log('http://127.0.0.1:'+server.port);
             for width in [320, 390, 1440]:
                 await page.set_viewport_size({"width": width, "height": 1000})
                 assert await page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+                await expect(records.first.locator('td').first).to_have_attribute("data-label", "Projects")
+                await expect(page.locator('.workflow-record td[data-label="Owner"]')).to_have_count(0)
                 await expect(page.locator("#workflow-order")).to_be_visible()
                 await expect(page.locator("#workflow-groups-toggle")).to_be_visible()
                 select_style = await page.locator("#workflow-order").evaluate("""element => {
@@ -137,6 +149,7 @@ console.log('http://127.0.0.1:'+server.port);
             assert "wfOrder=all" in page.url
             await page.reload()
             await expect(page.locator("#workflow-order")).to_have_value("all")
+            await expect(page.locator('.workflow-record td[data-label="Owner"]')).to_have_count(5)
             await expect(page.locator(".workflow-record:visible")).to_have_count(5)
             await page.locator("#tabs [data-tab=databases]").click()
             await expect(page.locator("#workflow-tools")).to_be_hidden()
@@ -150,13 +163,15 @@ console.log('http://127.0.0.1:'+server.port);
             await expect(records).to_have_count(2)
             await page.locator("#workflow-order").select_option("grouped")
             await expect(groups).to_have_count(1)
+            await expect(page.locator('#head [data-column-key="owner"]')).to_have_count(0)
+            await expect(page.locator('.workflow-record td[data-label="Owner"]')).to_have_count(0)
             await page.locator("#search").fill("no matching workflow")
             await expect(groups).to_have_count(0)
             await expect(page.locator("#workflow-groups-toggle")).to_be_disabled()
             await expect(page.locator("#rows")).to_contain_text("No matching records")
             await page.goto(url + "/#list?tab=workflows&wfOrder=all")
-            await expect(page.locator('.workflow-record td[data-label="Status"] .badge').filter(has_text=re.compile("^Not active$"))).to_have_count(2)
-            await expect(page.locator('.workflow-record td[data-label="Status"] .badge').filter(has_text=re.compile("^Active$"))).to_have_count(3)
+            await expect(page.locator('.workflow-record td[data-label="Status"] .workflow-status').filter(has_text=re.compile("^Not active$"))).to_have_count(2)
+            await expect(page.locator('.workflow-record td[data-label="Status"] .workflow-status').filter(has_text=re.compile("^Active$"))).to_have_count(3)
             zulu = page.locator(".workflow-record").filter(has_text="Zulu project")
             await zulu.locator('[data-label="Projects"] button').click()
             await expect(page.locator("#detail")).to_contain_text("Active")
@@ -186,7 +201,22 @@ console.log('http://127.0.0.1:'+server.port);
             await expect(page.locator('#head [data-column-key="status"]')).to_contain_text("Status")
             manual = page.locator(".workflow-record").filter(has_text="Security Review")
             await expect(manual.locator('td[data-label="Status"]')).to_have_text("On demand")
-            await expect(manual.locator('td[data-label="Last run evidence"]')).to_contain_text("History unavailable")
+            for width in [320, 390, 1440]:
+                await page.set_viewport_size({"width": width, "height": 1000})
+                status_styles = await page.locator('.workflow-status').evaluate_all("""nodes => nodes.map(node => {
+                    const style = getComputedStyle(node), dot = getComputedStyle(node, '::before');
+                    return {label:node.textContent, font:style.fontSize, weight:style.fontWeight,
+                        border:style.borderWidth, padding:style.padding, color:style.color,
+                        dot:dot.width, dotColor:dot.backgroundColor, wrap:style.whiteSpace,
+                        fits:node.getBoundingClientRect().width <= node.parentElement.getBoundingClientRect().width};
+                })""")
+                assert {item['label'] for item in status_styles} == {'Active', 'Not active', 'On demand'}
+                assert len({item['color'] for item in status_styles}) == 3
+                for item in status_styles:
+                    assert (item['font'], item['weight'], item['border'], item['padding'], item['dot'], item['wrap']) == ('12px', '500', '0px', '0px', '6px', 'nowrap'), item
+                    assert item['color'] == item['dotColor'] and item['fits'], item
+                assert await page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+            await expect(manual.locator('td[data-label="Last run evidence"]')).to_have_text("No history")
             await manual.locator('[data-label="Projects"] button').click()
             await expect(page.locator("#detail")).to_contain_text("On demand")
             await page.locator("#detail").evaluate("e => e.close()")
@@ -199,6 +229,32 @@ console.log('http://127.0.0.1:'+server.port);
             await page.reload()
             await expect(records).to_have_count(1)
             await expect(page.locator('.workflow-record td[data-label="Status"]')).to_have_text("On demand")
+            # Every source uses only a date or No history, with source results retained in details.
+            cases = ["Review recorded", "Learning candidate recorded", "Health check recorded",
+                     "Check completed", "Completed", "saved output", "Failed", "Source unavailable",
+                     "No learning records", "No saved reviews", "No job reports", "no saved outputs"]
+            data["workflows"] = [dict(durik, id="workflow:case-" + str(i), name="Evidence case " + str(i),
+                lastRun={"status": source, "lastAt": "2026-12-07T01:00:00Z" if i < 8 else None,
+                         "limitation": "Saved activity can include manual runs."})
+                for i, source in enumerate(cases)]
+            data["workflows"].append(dict(durik, id="workflow:bad-date", name="Invalid date",
+                lastRun={"status": "Succeeded", "lastAt": "invalid"}))
+            await page.goto(url + "/#list?tab=workflows&wfOrder=all")
+            await page.reload()
+            for i, source in enumerate(cases):
+                record = page.locator(".workflow-record").filter(has=page.get_by_role("button", name="Evidence case " + str(i), exact=True))
+                cell = record.locator('td[data-label="Last run evidence"]')
+                await expect(cell).to_have_text("7 Dec 2026, 9:00 am SGT" if i < 8 else "No history")
+                await expect(cell.locator("small")).to_have_count(0)
+                await record.locator('[data-label="Projects"] button').click()
+                await expect(page.locator("#detail")).to_contain_text(source)
+                await expect(page.locator("#detail")).to_contain_text("Saved activity can include manual runs.")
+                await page.locator("#detail").evaluate("e => e.close()")
+            invalid = page.locator(".workflow-record").filter(has_text="Invalid date").locator('td[data-label="Last run evidence"]')
+            await expect(invalid).to_have_text("No history")
+            for width in [320, 390, 1440]:
+                await page.set_viewport_size({"width": width, "height": 1000})
+                assert await page.evaluate("document.documentElement.scrollWidth <= innerWidth")
             assert not errors, errors
             await browser.close()
             print(json.dumps({"checks": ["owner groups and counts", "individual and all collapse",

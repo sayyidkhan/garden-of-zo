@@ -121,9 +121,36 @@ def guidance_review(root):
     raise ValueError("No dated guidance review record")
 
 
+def durik_reports(root, kind):
+    date_field, recorded_status, empty_status = {
+        "reviews": ("generatedAt", "Review recorded", "No saved reviews"),
+        "knowledge-candidates": ("createdAt", "Learning candidate recorded", "No learning records"),
+    }[kind]
+    folder = root / "Start/pal/pal-agent-durik/var" / kind
+    paths = list(itertools.islice(folder.glob("*.json"), 501))
+    if not paths:
+        return {"status": empty_status, "lastAt": None,
+                "limitation": "No saved records were found in Durik's " + kind + " folder."}
+    if len(paths) > 500:
+        raise ValueError("Durik history exceeds the scan limit")
+    latest = None
+    for path in paths:
+        report = metadata(path)
+        date = timestamp(report.get(date_field))
+        if not date:
+            raise ValueError("Incomplete Durik report metadata")
+        entry = recorded(path, recorded_status, date,
+                         "Latest saved Durik record, including manual or test activity; no review or lesson content is exposed.")
+        if latest is None or datetime.fromisoformat(date) > datetime.fromisoformat(latest["lastAt"]):
+            latest = entry
+    return latest
+
+
 def workflow_evidence(root=ROOT):
     readers = {
         "workflow:instagram-media-research": instagram,
+        "workflow:security-review": lambda root: durik_reports(root, "reviews"),
+        "workflow:security-knowledge-learning": lambda root: durik_reports(root, "knowledge-candidates"),
         "monthly agents.md workspace guidance review": guidance_review,
         "Daily Codex Session Cleanup": cleanup,
         "Monitor OpenZo Website Updates": openzo,

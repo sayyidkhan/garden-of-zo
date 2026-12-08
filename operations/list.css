@@ -48,6 +48,13 @@
 #inventory .badge.good::before { content:""; width:5px; height:5px; border-radius:50%; background:currentColor }
 #inventory .badge.bad { color:var(--red); border-color:rgba(255,173,169,.3) }
 #inventory .badge.warn { color:var(--gold); border-color:rgba(228,193,120,.25) }
+#inventory .workflow-status { display:inline-flex; align-items:center; gap:7px; padding:0; border:0; background:none; color:var(--muted); font-size:12px; font-weight:500; line-height:1.5; white-space:nowrap }
+#inventory .workflow-status::before { content:""; flex:none; width:6px; height:6px; border-radius:50%; background:currentColor }
+#inventory .workflow-status[data-workflow-status="active"] { color:var(--green) }
+#inventory .workflow-status[data-workflow-status="on-demand"] { color:var(--gold) }
+@media(min-width:761px) {
+  #inventory table.workflow-table thead th:has([data-column-key="status"]) { width:104px }
+}
 #inventory table.database-table thead th:nth-child(1) { width:40% }
 #inventory table.database-table thead th:nth-child(2) { width:19% }
 #inventory table.database-table thead th:nth-child(3) { width:12% }
