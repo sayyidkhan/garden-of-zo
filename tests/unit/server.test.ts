@@ -79,6 +79,10 @@ describe("Garden of Zo catalogue", () => {
     for (const id of ["stakefolio", "stakefolio-studio", "stakefolio-staging", "stakefolio-ledger", "stakefolio-ledger-data"]) {
       expect(projectOwnership(id)).toEqual({ category: "STAKEFOLIO", subcategory: "GOVERNANCE", status: "confirmed" });
     }
+    expect(projectOwnership("monthly agents.md workspace guidance review")).toEqual({
+      category: "SYSTEM", subcategory: "RUNTIME", status: "confirmed"
+    });
+    expect(projectOwnership("another workspace task")).toBeUndefined();
     expect(projectOwnership("stock-surfers")?.category).toBe("PAL");
     expect(projectOwnership("orin")?.category).toBe("PAL");
     expect(categoryRoles("STAKEFOLIO")).toEqual(["PRODUCT", "GOVERNANCE"]);

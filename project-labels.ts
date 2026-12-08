@@ -51,7 +51,7 @@ const groups: [ProjectOwnership["category"], ProjectOwnership["subcategory"], st
   ["GITHUB", "WEBSITE", ["longtaaborneo"]],
   ["GR", "MAIL", ["gigradar-mailhub", "gr-mailhub"]],
   ["PERSONAL", "APP", []],
-  ["SYSTEM", "RUNTIME", []],
+  ["SYSTEM", "RUNTIME", ["monthly agents.md workspace guidance review"]],
   ["SYSTEM", "TEMPORARY", []]
 ];
 

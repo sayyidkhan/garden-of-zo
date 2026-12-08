@@ -64,7 +64,7 @@ GITHUB retains the existing ownership group formerly stored under `Github/`; the
 | GITHUB | WEBSITE | Long Taa Borneo |
 | GR | MAIL | GigRadar MailHub |
 | PERSONAL | APP | Personal budgeting app — planned; not yet created |
-| SYSTEM | RUNTIME | Shared computer tools and agent framework state |
+| SYSTEM | RUNTIME | Shared computer tools and agent framework state; monthly workspace-guidance review |
 | SYSTEM | TEMPORARY | Conversation scratch and development working files |
 
 ## Folder names, aliases and supporting services
@@ -84,6 +84,7 @@ GITHUB retains the existing ownership group formerly stored under `Github/`; the
 - GigRadar MailHub currently uses `Start/gigradarapp/`. `gr/` is the requested folder convention; relocation is not part of recording this legend.
 - Services inherit their owning project's label: Orin and Runa dashboard/gateway services use `PAL | AGENT`; public/private Garden gateways use `GOZ | INFRASTRUCTURE`; the platform process uses `GOZ | PLATFORM`. Riven's tracker belongs to the Riven agent.
 - Orin database records use one owner, **Orin Forgekeeper** (`agent:orin`). The separate **Component** field distinguishes **Agent Runtime** (Orin's Hermes profile) from **Agent Dashboard** (records discovered under `orin-hermes-dashboard`). The dashboard service remains linked in details; technical service identifiers, backup creators and filenames stay separate from ownership. Component labels describe the recorded association, not exclusive access by that component.
+- The exact scheduled task `monthly agents.md workspace guidance review` belongs to `SYSTEM | RUNTIME` because it maintains shared workspace guidance. Its responsible owner is **Zo Agent**, as confirmed by the owner. This task-name mapping supplies Category/Sub-category without creating an agent entity or changing task execution. Other tasks require their own recorded mapping.
 - Runtime data directories, backups, generated output and compatibility links are supporting artefacts, not additional apps. Their ownership follows the related project; access and retention rules remain separate.
 - Garden database snapshots inherit the source project through checksum-verified evidence or a unique snapshot folder match against the exact source path hash and filename, including documented former paths. A folder match establishes ownership without verifying the copy. Native `/root/.hermes/backups/orin/` and `/root/.hermes/backups/runa/` copies inherit their respective agent. Root Codex databases and shared Hermes stores (`shared-state.db`, `kanban.db`, `state.db` directly under `/root/.hermes/`) use `SYSTEM | RUNTIME`. Zo conversation scratch databases use `SYSTEM | TEMPORARY`. These are shared system records, not additional projects or an individual agent’s databases. Orin and Runa profile databases retain `PAL | AGENT`. The owner approved SYSTEM and its two roles on 27 November 2026.
 - Private inventory maps the exact live database paths `Start/pal/kingdom-of-pal/state/pal-registry.sqlite3` to the Kingdom registry service (`PAL | PLATFORM`), `Start/pal/pal-agent-bastion/var/bastion.db` to Bastion (`PAL | AGENT`), and `Start/garden-of-zo/zo-order-tracker/zorder-data/zorder.sqlite` to zorder's service (`GOZ | APP`). These owner-confirmed mappings (10 November 2026) do not apply to same-named files elsewhere or change database contents.

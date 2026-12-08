@@ -363,7 +363,8 @@ export async function collectInventory(configs: RouterConfig[], discover = disco
   }
   const unknownOwners = databases.filter(d => !d.owner && d.category === "application").length;
   for (const row of [...apps, ...agents, ...services, ...workflows]) {
-    const ownership = projectOwnership(row.id.slice(row.id.indexOf(":") + 1));
+    const ownership = projectOwnership(row.id.slice(row.id.indexOf(":") + 1)) ||
+      (row.type === "automation" ? projectOwnership(row.name) : undefined);
     row.ownership = ownership || null;
     row.ownershipLabel = ownershipLabel(ownership);
   }
