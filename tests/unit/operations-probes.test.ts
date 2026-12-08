@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { probeHttp } from "./operations/inventory";
+import { probeHttp } from "../../operations/inventory";
 
 test("unsupported HEAD falls back to GET without a false outage", async () => {
   for (const unsupported of [404, 405, 501]) {

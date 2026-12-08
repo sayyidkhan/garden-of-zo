@@ -1,10 +1,11 @@
+import { projectRoot } from "./paths";
 import { describe, expect, test } from "bun:test";
 import { join } from "node:path";
-import { createHandler, loadConfig, loadCatalogConfigs, renderIndex } from "./server";
-import { collectInventory, createSnapshotCache, databaseRecords, databaseRemarks } from "./operations/inventory";
+import { createHandler, loadConfig, loadCatalogConfigs, renderIndex } from "../../server";
+import { collectInventory, createSnapshotCache, databaseRecords, databaseRemarks } from "../../operations/inventory";
 
-const publicFile = join(import.meta.dir, "../zo-router/public.routes.json");
-const privateFile = join(import.meta.dir, "../zo-router/private.routes.json");
+const publicFile = join(projectRoot, "../zo-router/public.routes.json");
+const privateFile = join(projectRoot, "../zo-router/private.routes.json");
 
 test("Should I Join persistent D1 data is labelled as app data with a readable purpose", async () => {
   const path = "/home/workspace/Start/pal/pal-projects/shouldijoin/.wrangler/state/v3/d1/miniflare-D1DatabaseObject/" + "a".repeat(64) + ".sqlite";
@@ -319,7 +320,7 @@ with tempfile.TemporaryDirectory() as temp:
     assert owners == {"unowned.db": None, "owned.db": "service:project"}, owners
     assert coverage["complete"]
 `;
-  const result = Bun.spawnSync(["python3", "-c", script], { cwd: import.meta.dir });
+  const result = Bun.spawnSync(["python3", "-c", script], { cwd: projectRoot });
   expect(result.stderr.toString()).toBe("");
   expect(result.exitCode).toBe(0);
 });
@@ -436,7 +437,7 @@ with tempfile.TemporaryDirectory() as temp:
     rows, coverage = module.database_inventory([])
     assert "backupSource" not in next(row for row in rows if row["path"] == str(moved_copy))
 `;
-  const result = Bun.spawnSync(["python3", "-c", script], { cwd: import.meta.dir });
+  const result = Bun.spawnSync(["python3", "-c", script], { cwd: projectRoot });
   expect(result.stderr.toString()).toBe("");
   expect(result.exitCode).toBe(0);
 });

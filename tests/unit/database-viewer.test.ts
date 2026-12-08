@@ -1,12 +1,13 @@
+import { projectRoot } from "./paths";
 import { test, expect } from "bun:test";
 import { Database } from "bun:sqlite";
 import { mkdtemp, rm, readFile, symlink } from "node:fs/promises";
 import { join } from "node:path";
-import { databaseViewerCapability, readDatabasePage } from "./operations/database-viewer";
-import { createHandler } from "./server";
+import { databaseViewerCapability, readDatabasePage } from "../../operations/database-viewer";
+import { createHandler } from "../../server";
 
 test("viewer reads WAL records, paginates and validates table names without writing", async () => {
-  const root = await mkdtemp(join(import.meta.dir, "_scratch/viewer-test-"));
+  const root = await mkdtemp(join(projectRoot, "_scratch/viewer-test-"));
   const path = join(root, "fixture.sqlite");
   const db = new Database(path);
   try {
@@ -43,7 +44,7 @@ test("viewer reads WAL records, paginates and validates table names without writ
 });
 
 test("DuckDB viewer uses the installed engine in read-only mode", async () => {
-  const root = await mkdtemp(join(import.meta.dir, "_scratch/viewer-duck-"));
+  const root = await mkdtemp(join(projectRoot, "_scratch/viewer-duck-"));
   const path = join(root, "fixture.duckdb");
   try {
     const result = Bun.spawnSync(["python3", "-c", "import duckdb,sys; c=duckdb.connect(sys.argv[1]); c.execute('create table sample as select 42 as answer'); c.close()", path]);
@@ -59,7 +60,7 @@ test("DuckDB viewer uses the installed engine in read-only mode", async () => {
 });
 
 test("public viewer stays inaccessible and private writes and cross-site reads are blocked", async () => {
-  const routeRoot = join(import.meta.dir, "../zo-router");
+  const routeRoot = join(projectRoot, "../zo-router");
   const publicHandler = createHandler(join(routeRoot, "public.routes.json"));
   const privateHandler = createHandler(join(routeRoot, "private.routes.json"));
   const url = "http://localhost/operations/api/database-viewer?id=anything";
@@ -70,7 +71,7 @@ test("public viewer stays inaccessible and private writes and cross-site reads a
 
 test("both engines search the whole table and combine validated literal column filters without writing", async () => {
   for (const engine of ["SQLite", "DuckDB"]) {
-    const root = await mkdtemp(join(import.meta.dir, "_scratch/viewer-search-"));
+    const root = await mkdtemp(join(projectRoot, "_scratch/viewer-search-"));
     const path = join(root, engine === "SQLite" ? "search.sqlite" : "search.duckdb");
     try {
       const setup = Bun.spawnSync(["python3", "-c", `
@@ -144,7 +145,7 @@ c.close()
 
 test("distinct values span the whole table, paginate, search and filter exact choices on both engines", async () => {
   for (const engine of ["SQLite", "DuckDB"]) {
-    const root = await mkdtemp(join(import.meta.dir, "_scratch/viewer-values-"));
+    const root = await mkdtemp(join(projectRoot, "_scratch/viewer-values-"));
     const path = join(root, engine === "SQLite" ? "values.sqlite" : "values.duckdb");
     try {
       const setup = Bun.spawnSync(["python3", "-c", `

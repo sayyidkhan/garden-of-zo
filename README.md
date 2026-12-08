@@ -11,6 +11,7 @@ Install dependencies and run checks from this directory:
 ```sh
 bun install --frozen-lockfile
 bun test
+bun run test:python
 ```
 
 Run credential-free checks with shell startup disabled and a clean environment containing only required variables. Browser checks and feature-specific verification are documented in [Verification](docs/verification.md).
@@ -27,6 +28,7 @@ For UI, inventory or catalogue changes, restart only `zo-platform`. Restart the 
 | App descriptions, authors, artwork and Atlas layout | `catalogue.json`, `authors.json`, `assets/` |
 | Homepage, List and Atlas | `view.ts`, `client/` |
 | Private inventory and backup controls | `operations/` |
+| Tests | `tests/unit/` for Bun, `tests/python/` for Python, `tests/*.browser.*` for browser checks |
 | Ownership labels | `project-labels.ts`, [Project labels](docs/project-labels.md) |
 | Forwarding and transports | `../zo-router` route manifests and runtime |
 

@@ -4,7 +4,8 @@
   "type": "module",
   "scripts": {
     "start": "bun run server.ts",
-    "test": "bun test"
+    "test": "bun test",
+    "test:python": "PYTHONPATH=operations python3 -m unittest discover -s tests/python -p '*_test.py'"
   },
   "dependencies": {
     "pixi-viewport": "6.0.3",

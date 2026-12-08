@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { EventEmitter } from 'pixi.js';
-import { AtlasGlide, AtlasWheel } from '../client/camera-motion';
+import { AtlasGlide, AtlasWheel } from '../../client/camera-motion';
 import type { Viewport } from 'pixi-viewport';
 
 function camera() {

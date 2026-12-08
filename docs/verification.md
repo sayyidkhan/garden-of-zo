@@ -2,7 +2,7 @@
 
 [Project overview](../README.md). Code paths and commands are relative to the project root.
 
-Run `bun test` for changes. Run credential-free checks with shell startup disabled and a clean environment containing only required variables. Feature-specific checks also appear in the corresponding reference docs. See [Migration](migration.md) for deployment acceptance evidence.
+Run `bun test` for changes. Bun tests live in `tests/unit/`. Run `bun run test:python` for Python tests in `tests/python/`; the script supplies the operations module path. Run credential-free checks with shell startup disabled and a clean environment containing only required variables. Feature-specific checks also appear in the corresponding reference docs. See [Migration](migration.md) for deployment acceptance evidence.
 
 ## Browser verification
 

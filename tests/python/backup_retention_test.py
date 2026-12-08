@@ -10,7 +10,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-spec = importlib.util.spec_from_file_location("retention_backups", Path(__file__).with_name("database_backups.py"))
+spec = importlib.util.spec_from_file_location("retention_backups", Path(__file__).resolve().parents[2] / "operations/database_backups.py")
 b = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(b)
 
@@ -186,7 +186,7 @@ class RetentionTest(unittest.TestCase):
         profile = self.root / "runa-profile"; profile.mkdir()
         for name in ["state.db", "projects.db"]: (profile / name).write_bytes(self.source.read_bytes())
         root = self.root / "runa-copies"
-        script = Path(__file__).resolve().parents[3] / "pal/pal-agent-runa/scripts/backup_databases.sh"
+        script = Path(__file__).resolve().parents[4] / "pal/pal-agent-runa/scripts/backup_databases.sh"
         env = {"PATH": "/usr/local/bin:/usr/bin:/bin", "RUNA_PROFILE_DIR": str(profile),
                "RUNA_BACKUP_DIR": str(root), "RUNA_BACKUP_RETENTION_DAYS": "0"}
         for name in ["state.db", "projects.db"]:

@@ -1,13 +1,14 @@
+import { projectRoot } from "./paths";
 import { beforeAll, expect, test } from "bun:test";
 import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { annotateBackupOwners } from "./operations/backup-owners";
-import { createBackupSchedule } from "./operations/backup-schedule";
-import { createOwnerBackupSchedules } from "./operations/owner-backup-schedules";
-import { createOperationsHandler } from "./operations/handler";
-import { loadConfig } from "./config";
+import { annotateBackupOwners } from "../../operations/backup-owners";
+import { createBackupSchedule } from "../../operations/backup-schedule";
+import { createOwnerBackupSchedules } from "../../operations/owner-backup-schedules";
+import { createOperationsHandler } from "../../operations/handler";
+import { loadConfig } from "../../config";
 
-const scratch = join(import.meta.dir, "_scratch");
+const scratch = join(projectRoot, "_scratch");
 beforeAll(() => mkdir(scratch, { recursive: true }));
 
 test("owner schedules persist per database, run one scoped procedure and retain unchanged outcomes", async () => {
@@ -117,7 +118,7 @@ test("private schedule endpoint validates settings and denies cross-site and pub
   try {
     const schedule = createBackupSchedule(() => null, join(dir, "schedule.json"));
     for (const access of ["private", "public"]) {
-      const file = join(import.meta.dir, "../zo-router", access + ".routes.json");
+      const file = join(projectRoot, "../zo-router", access + ".routes.json");
       const config = loadConfig(file);
       const handler = createOperationsHandler(config, [], false, undefined, undefined, undefined, schedule);
       const request = (payload: string, headers: HeadersInit) => handler(new Request(

@@ -1,12 +1,13 @@
+import { projectRoot } from "./paths";
 import { describe, expect, test } from "bun:test";
 import { join } from "node:path";
 import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
-import { categoryRoles, ownershipCategories, ownershipRoles, projectOwnership, type ProjectOwnership } from "./project-labels";
-import { createHandler, loadCatalogConfigs, loadConfig, renderIndex, validateAtlasGraph, validateAuthors } from "./server";
+import { categoryRoles, ownershipCategories, ownershipRoles, projectOwnership, type ProjectOwnership } from "../../project-labels";
+import { createHandler, loadCatalogConfigs, loadConfig, renderIndex, validateAtlasGraph, validateAuthors } from "../../server";
 
-const publicFile = join(import.meta.dir, "../zo-router/public.routes.json");
-const privateFile = join(import.meta.dir, "../zo-router/private.routes.json");
+const publicFile = join(projectRoot, "../zo-router/public.routes.json");
+const privateFile = join(projectRoot, "../zo-router/private.routes.json");
 
 describe("Garden of Zo catalogue", () => {
   test("catalogues every realm in canvas data and the accessible list", () => {
@@ -84,7 +85,7 @@ describe("Garden of Zo catalogue", () => {
   });
 
   test("both catalogues explain every category and role from the canonical legend", () => {
-    const canonical = readFileSync(join(import.meta.dir, "docs/project-labels.md"), "utf8");
+    const canonical = readFileSync(join(projectRoot, "docs/project-labels.md"), "utf8");
     const definitions = { ...ownershipCategories, ...ownershipRoles };
     for (const [label, meaning] of Object.entries(definitions)) {
       expect(canonical).toContain(`| ${label} | ${meaning} |`);
@@ -123,10 +124,10 @@ describe("Garden of Zo catalogue", () => {
       expect(src).not.toContain("unified-list-2");
       expect(script).toContain("showModal()");
       const atlas = html.match(/data-atlas-client="(\/atlas-client\.js\?v=[^"]+)"/)![1];
-      expect(new URL(atlas, "http://localhost").searchParams.get("v")).toBe(createHash("sha256").update(readFileSync(join(import.meta.dir, "client/atlas.ts"))).digest("hex").slice(0, 12));
+      expect(new URL(atlas, "http://localhost").searchParams.get("v")).toBe(createHash("sha256").update(readFileSync(join(projectRoot, "client/atlas.ts"))).digest("hex").slice(0, 12));
       if (file === privateFile) {
         const inventory = html.match(/src="(\/operations\/client\.js\?v=[^"]+)"/)![1];
-        expect(new URL(inventory, "http://localhost").searchParams.get("v")).toBe(createHash("sha256").update(readFileSync(join(import.meta.dir, "operations/client.js"))).digest("hex").slice(0, 12));
+        expect(new URL(inventory, "http://localhost").searchParams.get("v")).toBe(createHash("sha256").update(readFileSync(join(projectRoot, "operations/client.js"))).digest("hex").slice(0, 12));
       }
     }
   });

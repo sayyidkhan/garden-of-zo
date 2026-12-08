@@ -1,8 +1,9 @@
+import { projectRoot } from "./paths";
 import { expect, test } from "bun:test";
-import { createBackupUpdate, runBackupUpdate } from "./operations/backup-update";
-import { nativeBackupCommand } from "./operations/native-backups";
-import { createOperationsHandler } from "./operations/handler";
-import { loadConfig } from "./config";
+import { createBackupUpdate, runBackupUpdate } from "../../operations/backup-update";
+import { nativeBackupCommand } from "../../operations/native-backups";
+import { createOperationsHandler } from "../../operations/handler";
+import { loadConfig } from "../../config";
 
 test("backup updates coalesce, retain partial results and limit repeat work", async () => {
   let calls = 0, clock = 0, finish: (value: any) => void = () => {};
@@ -37,7 +38,7 @@ test("backup actions deny public, cross-site, missing action and unsupported met
   let calls = 0;
   const job = { status: () => ({ running: false }), start: () => { calls++; return { running: true }; } };
   for (const access of ["private", "public"]) {
-    const config = loadConfig(import.meta.dir + "/../zo-router/" + access + ".routes.json");
+    const config = loadConfig(projectRoot + "/../zo-router/" + access + ".routes.json");
     const handler = createOperationsHandler(config, [], false, undefined, job);
     const request = (method: string, headers = {}) => handler(new Request("http://localhost/operations/api/backups/update", { method, headers }));
     if (access === "public") {
@@ -184,7 +185,7 @@ test("scoped schedules use the shared worker and reject a duplicate app schedule
 });
 
 test("scoped action validates IDs and returns conflicts without leaking errors", async () => {
-  const config = loadConfig(import.meta.dir + "/../zo-router/private.routes.json");
+  const config = loadConfig(projectRoot + "/../zo-router/private.routes.json");
   let selected: string | string[] | undefined;
   const job = { status: () => ({ running: false }), start: (id?: string | string[]) => {
     selected = id;

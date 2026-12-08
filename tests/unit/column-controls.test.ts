@@ -1,6 +1,7 @@
+import { projectRoot } from "./paths";
 import { expect, test } from "bun:test";
-import { filterColumnRows, readColumnState, sortColumnRows } from "./client/column-controls.js";
-import { createHandler } from "./server";
+import { filterColumnRows, readColumnState, sortColumnRows } from "../../client/column-controls.js";
+import { createHandler } from "../../server";
 import { join } from "node:path";
 
 const columns = [
@@ -46,7 +47,7 @@ test("URL column state validates fields and types, deduplicates and round trips 
 });
 
 test("shared column client is versioned and served publicly without exposing inventory", async () => {
-  const handler = createHandler(join(import.meta.dir, "../zo-router/public.routes.json"));
+  const handler = createHandler(join(projectRoot, "../zo-router/public.routes.json"));
   const page = await (await handler(new Request("http://localhost/"))).text();
   expect(page).toMatch(/data-column-client="\/garden-client.js\?module=columns&amp;v=[a-f0-9]{12}"/);
   const client = await handler(new Request("http://localhost/garden-client.js?module=columns"));

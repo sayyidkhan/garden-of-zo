@@ -9,7 +9,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-spec = importlib.util.spec_from_file_location("database_backups", Path(__file__).with_name("database_backups.py"))
+spec = importlib.util.spec_from_file_location("database_backups", Path(__file__).resolve().parents[2] / "operations/database_backups.py")
 module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(module)
 

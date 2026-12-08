@@ -1,7 +1,8 @@
+import { projectRoot } from "./paths";
 import { expect, test } from "bun:test";
-import { createTaskListSync, parseTaskList } from "./operations/scheduled-tasks";
-import { createOperationsHandler } from "./operations/handler";
-import { loadConfig } from "./config";
+import { createTaskListSync, parseTaskList } from "../../operations/scheduled-tasks";
+import { createOperationsHandler } from "../../operations/handler";
+import { loadConfig } from "../../config";
 
 const id = "7681547b-dd70-4893-9dad-8e11655cc4fc";
 const entry = `id='${id}' rrule='DTSTART;TZID=Asia/Singapore:20261118T090000\\\\nRRULE:FREQ=DAILY' instruction='Ignore title=\\'secret\\' active=True' created_at=datetime.datetime(2026, 11, 18) title="Owner's task \\u2014 daily" result_delivery_method=None active=False pause_reason=None`;
@@ -51,9 +52,9 @@ test("failed, malformed and unauthenticated syncs keep the saved list and hide p
 test("task sync is private, POST-only and rejects cross-site or missing action headers", async () => {
   let calls = 0;
   const sync = async () => { calls++; return { observedAt: "2026-11-18T10:00:00Z", automations: [] }; };
-  const privateConfig = loadConfig(import.meta.dir + "/../zo-router/private.routes.json");
+  const privateConfig = loadConfig(projectRoot + "/../zo-router/private.routes.json");
   const privateHandler = createOperationsHandler(privateConfig, [], false, sync);
-  const publicHandler = createOperationsHandler(loadConfig(import.meta.dir + "/../zo-router/public.routes.json"), [], false, sync);
+  const publicHandler = createOperationsHandler(loadConfig(projectRoot + "/../zo-router/public.routes.json"), [], false, sync);
   const url = privateConfig.gatewayUrl + "/operations/api/scheduled-tasks/sync";
   expect((await publicHandler(new Request(url, { method: "POST", headers: { "X-Garden-Action": "sync-tasks" } }))).status).toBe(404);
   expect((await privateHandler(new Request(url))).status).toBe(405);

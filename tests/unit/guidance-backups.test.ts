@@ -1,7 +1,8 @@
+import { projectRoot } from "./paths";
 import { expect, test } from "bun:test";
-import { createGuidanceBackups } from "./operations/guidance-backups";
-import { createOperationsHandler } from "./operations/handler";
-import { loadConfig } from "./config";
+import { createGuidanceBackups } from "../../operations/guidance-backups";
+import { createOperationsHandler } from "../../operations/handler";
+import { loadConfig } from "../../config";
 
 test("guidance checks share a running job and protect against repeated manual writes", async () => {
   let finish!: (result: any) => void;
@@ -26,7 +27,7 @@ test("guidance action is fixed-source, private, and same-origin protected", asyn
   const guidance = { start: () => { writes++; return Promise.resolve({}); }, status: async () => ({ id: "file-backup:workspace-guidance", running: false }) };
   const path = "http://localhost/operations/api/guidance-backup";
   for (const access of ["private", "public"]) {
-    const config = loadConfig(import.meta.dir + "/../zo-router/" + access + ".routes.json");
+    const config = loadConfig(projectRoot + "/../zo-router/" + access + ".routes.json");
     const handler = createOperationsHandler(config, [], false, undefined, undefined, undefined, undefined, undefined, guidance);
     const request = (headers = {}, method = "POST") => handler(new Request(path, { method, headers }));
     if (access === "public") {

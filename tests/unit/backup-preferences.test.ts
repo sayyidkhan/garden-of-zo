@@ -1,13 +1,14 @@
+import { projectRoot } from "./paths";
 import { expect, test } from "bun:test";
 import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { createBackupPreferences, readBackupPreferences } from "./operations/backup-preferences";
-import { createOperationsHandler } from "./operations/handler";
-import { loadConfig } from "./config";
-import { collectInventory } from "./operations/inventory";
+import { createBackupPreferences, readBackupPreferences } from "../../operations/backup-preferences";
+import { createOperationsHandler } from "../../operations/handler";
+import { loadConfig } from "../../config";
+import { collectInventory } from "../../operations/inventory";
 
 test("all three preferences persist privately alongside existing exclusions", async () => {
-  const folder = await mkdtemp(join(import.meta.dir, "_scratch/backup-preferences-"));
+  const folder = await mkdtemp(join(projectRoot, "_scratch/backup-preferences-"));
   const path = join(folder, "preferences.json");
   const inventory = { coverage: { databases: { complete: true } }, databases: [
     { id: "database:codex" }, { id: "database:other" }, { id: "database:retained", backupOnly: true }
@@ -38,7 +39,7 @@ test("backup preference endpoint rejects public, forged and invalid actions and 
   let saves = 0;
   const preferences = { save: async () => { saves++; return { databaseId: "", preference: "do-not-back-up" as const, excluded: true }; } };
   for (const access of ["public", "private"]) {
-    const config = loadConfig(import.meta.dir + "/../zo-router/" + access + ".routes.json");
+    const config = loadConfig(projectRoot + "/../zo-router/" + access + ".routes.json");
     const handler = createOperationsHandler(config, [], false, undefined, undefined, preferences);
     const request = (method: string, headers = {}, body?: string) => handler(new Request("http://localhost/operations/api/backups/preference", { method, headers, body }));
     if (access === "public") {

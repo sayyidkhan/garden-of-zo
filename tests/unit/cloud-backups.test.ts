@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { cloudScope } from "./operations/cloud-backups";
+import { cloudScope } from "../../operations/cloud-backups";
 
 describe("Cloud backup scope", () => {
   const row = { id: "database:/data/example.sqlite", path: "/data/example.sqlite", engine: "SQLite", category: "application" };

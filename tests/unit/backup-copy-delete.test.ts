@@ -1,8 +1,9 @@
+import { projectRoot } from "./paths";
 import { expect, test } from "bun:test";
 import { createHash } from "node:crypto";
-import { backupCopyDeletionCapability, backupCopyRetentionKind, createBackupCopyDelete } from "./operations/backup-copy-delete";
-import { createOperationsHandler } from "./operations/handler";
-import { loadConfig } from "./config";
+import { backupCopyDeletionCapability, backupCopyRetentionKind, createBackupCopyDelete } from "../../operations/backup-copy-delete";
+import { createOperationsHandler } from "../../operations/handler";
+import { loadConfig } from "../../config";
 
 const path = "/home/workspace/example.sqlite";
 const key = createHash("sha256").update(path).digest("hex").slice(0, 16);
@@ -56,7 +57,7 @@ test("copy deletion endpoint denies public, cross-site, unconfirmed and busy wri
   let deleted = 0;
   const manager = { preview: async () => ({ token: "receipt", remainingCopies: 0 }), delete: async () => { deleted++; return { deleted: true }; } };
   for (const access of ["private", "public"]) {
-    const config = loadConfig(import.meta.dir + "/../zo-router/" + access + ".routes.json");
+    const config = loadConfig(projectRoot + "/../zo-router/" + access + ".routes.json");
     const handler = createOperationsHandler(config, [], false, undefined, { start: () => ({ running: false }), status: () => ({ running: busy }) }, undefined, undefined, manager);
     const url = "http://localhost/operations/api/backups/delete";
     const body = JSON.stringify({ databaseId: row.id, copyId: row.backupCopies[0].id, token: "receipt" });
