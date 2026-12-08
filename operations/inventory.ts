@@ -213,12 +213,15 @@ export async function collectInventory(configs: RouterConfig[], discover = disco
       const definition = await yaml(join(kingdom, entry.definition));
       const id = "workflow:" + entry.id;
       const owner = "agent:" + entry.owner;
+      const trigger = definition.spec?.trigger?.type || "on demand";
+      const onDemand = entry.owner === "durik" && trigger === "on demand" &&
+        ["active", "registered-not-active"].includes(entry.availability);
       relate(id, owner, "workflow registry owner");
       for (const agent of entry.availableTo || []) relate(id, "agent:" + agent, "available to agent");
       workflows.push({ id, name: entry.displayName, description: entry.description, owner, type: "registered",
-        status: entry.availability, trigger: definition.spec?.trigger?.type || "on demand",
+        status: onDemand ? "on-demand" : entry.availability, declaredStatus: entry.availability, trigger,
         lastRun: entry.id === "youtube-research" ? host.youtubeEvidence : host.workflowEvidence?.[id] || {
-          status: entry.availability === "registered-not-active" ? "Not active" : "History unavailable", lastAt: null,
+          status: entry.availability === "registered-not-active" && !onDemand ? "Not active" : "History unavailable", lastAt: null,
           limitation: "No run history is connected for this workflow."
         },
         source: join(kingdom, entry.definition) });

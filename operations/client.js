@@ -41,7 +41,7 @@ const sortChoices = {
   apps: [["name_asc", "Name A–Z"], ["name_desc", "Name Z–A"], ["access", "Access"], ["status", "Process state"]],
   agents: [["name_asc", "Name A–Z"], ["name_desc", "Name Z–A"], ["status", "Process state"], ["runtime", "Runtime"]],
   services: [["name_asc", "Name A–Z"], ["name_desc", "Name Z–A"], ["status", "Process state"], ["mapping", "Mapping"]],
-  workflows: [["name_asc", "Name A–Z"], ["name_desc", "Name Z–A"], ["last_desc", "Last run: newest"], ["last_asc", "Last run: oldest"], ["status", "Declared state"]],
+  workflows: [["name_asc", "Name A–Z"], ["name_desc", "Name Z–A"], ["last_desc", "Last run: newest"], ["last_asc", "Last run: oldest"], ["status", "Status"]],
   databases: [["name_asc", "Name A–Z"], ["name_desc", "Name Z–A"], ["size_desc", "Size: largest"], ["size_asc", "Size: smallest"], ["owner", "Owner A–Z"]],
   issues: [["severity", "Severity"], ["name_asc", "Finding A–Z"], ["name_desc", "Finding Z–A"]]
 };
@@ -107,7 +107,7 @@ const ownerName = row => row.owner ? name(row.owner) : row.systemOwnership?.name
 const ownerOption = id => ({ __system__: "SYSTEM", __retained__: "Retained backups", __unmapped__: "Unmapped owner" })[id] || name(id);
 const link = (id, title) => id ? '<button class="entity" data-entity="' + escape(id) + '">' + escape(title || name(id)) + "</button>" : "Unmapped";
 const workflowStatusLabel = value => ({
-  active: "Active", enabled: "Active",
+  active: "Active", enabled: "Active", "on-demand": "On demand",
   "registered-not-active": "Not active", paused: "Not active", disabled: "Not active", inactive: "Not active"
 })[value] || value || "Unknown";
 const workflowRunStatus = row => !row.lastRun?.status || row.lastRun.status === "unknown" ? "History unavailable" : row.lastRun.status;
@@ -1484,7 +1484,7 @@ const definitions = {
   apps: ["App / destination", "Access", "Process state", "Service"],
   agents: ["Agent", "Role / runtime", "Process observation", "Registry state"],
   services: ["Service", "Process state", "Working directory", "Inventory mapping"],
-  workflows: ["Category", "Sub-category", "Projects", "Owner", "Trigger", "Declared state", "Last run evidence"],
+  workflows: ["Category", "Sub-category", "Projects", "Owner", "Trigger", "Status", "Last run evidence"],
   databases: ["Database", "Purpose", "Size + WAL"],
   issues: ["Severity", "Finding", "Entity"]
 };
@@ -1498,7 +1498,7 @@ const columnDefinitions = {
   apps: [nameField("Name"), ...labelFields, field("access", "Access", row => row.access), field("status", "Process state", row => row.status)],
   agents: [nameField("Name"), ...labelFields, field("runtime", "Runtime", row => row.runtime), field("status", "Process state", row => row.status), field("enabled", "Registry state", row => row.enabled ? "Enabled" : "Disabled")],
   services: [nameField("Service"), field("status", "Process state", row => row.status), field("workdir", "Working directory", row => row.workdir), field("mapped", "Inventory mapping", row => row.mapped ? "Linked" : "Unmapped")],
-  workflows: [...labelFields, nameField("Projects"), field("owner", "Owner", ownerName), field("trigger", "Trigger", row => row.trigger), field("status", "Declared state", row => workflowStatusLabel(row.status)),
+  workflows: [...labelFields, nameField("Projects"), field("owner", "Owner", ownerName), field("trigger", "Trigger", row => row.trigger), field("status", "Status", row => workflowStatusLabel(row.status)),
     field("lastRun", "Last run evidence", row => workflowRunStatus(row) + (row.lastRun?.lastAt ? " · " + when(row.lastRun.lastAt) : ""), { numeric: true, date: true, sortValue: row => { const value = row.lastRun?.lastAt; return value ? typeof value === "number" ? value * 1000 : Date.parse(value) || null : null; } })],
   databases: [field("name", "Database", displayName), field("owner", "Owner", ownerName), field("component", "Used by", databaseUsedBy), ...labelFields, field("size", "Size + WAL", row => row.bytes + row.walBytes, { numeric: true, format: value => bytes(Number(value)) }),
     field("remarks", "Remarks", row => row.remarks || "—")],

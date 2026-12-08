@@ -499,3 +499,17 @@ test("framework remarks use exact Hermes locations without mislabelling app, bro
   const [row] = databaseRecords([{ path: roots[1] + "/cron/notepad.db", category: "agent runtime" }]);
   expect(row.remarks).toContain("Notes that scheduled tasks can remember between runs");
 });
+
+test("Durik on-demand status preserves declared availability and does not invent run history", async () => {
+  const snapshot = await collectInventory([], async () => ({
+    services: [], databases: [], issues: [], coverage: {}, youtubeEvidence: { status: "unknown" }
+  }));
+  for (const id of ["workflow:security-review", "workflow:security-knowledge-learning"]) {
+    const row = snapshot.workflows.find(workflow => workflow.id === id)!;
+    expect(row).toMatchObject({ owner: "agent:durik", trigger: "on demand", status: "on-demand" });
+    expect(["active", "registered-not-active"]).toContain(row.declaredStatus);
+    expect(row.lastRun).toMatchObject({ status: "History unavailable", lastAt: null });
+  }
+  expect(snapshot.workflows.find(workflow => workflow.id === "workflow:operational-diagnosis")?.status)
+    .toBe("registered-not-active");
+});

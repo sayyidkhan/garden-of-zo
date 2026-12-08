@@ -104,6 +104,21 @@ console.log('http://127.0.0.1:'+server.port);
                 assert await page.evaluate("document.documentElement.scrollWidth <= innerWidth")
                 await expect(page.locator("#workflow-order")).to_be_visible()
                 await expect(page.locator("#workflow-groups-toggle")).to_be_visible()
+                select_style = await page.locator("#workflow-order").evaluate("""element => {
+                    const style = getComputedStyle(element);
+                    return {appearance: style.appearance, arrow: style.backgroundImage,
+                        padding: style.paddingRight, width: element.getBoundingClientRect().width,
+                        requiredWidth: (() => {
+                            const context = document.createElement('canvas').getContext('2d');
+                            context.font = style.font;
+                            return context.measureText(element.selectedOptions[0].textContent).width +
+                                parseFloat(style.paddingLeft) + parseFloat(style.paddingRight) + 2;
+                        })()};
+                }""")
+                assert select_style["appearance"] == "none"
+                assert "data:image/svg+xml" in select_style["arrow"]
+                assert select_style["padding"] == "36px"
+                assert select_style["width"] >= select_style["requiredWidth"] - 1
                 if width < 600:
                     assert (await alpha.locator("[data-workflow-group-toggle]").bounding_box())["height"] >= 44
                     heading = alpha.locator("th")
@@ -140,8 +155,8 @@ console.log('http://127.0.0.1:'+server.port);
             await expect(page.locator("#workflow-groups-toggle")).to_be_disabled()
             await expect(page.locator("#rows")).to_contain_text("No matching records")
             await page.goto(url + "/#list?tab=workflows&wfOrder=all")
-            await expect(page.locator('.workflow-record td[data-label="Declared state"] .badge').filter(has_text=re.compile("^Not active$"))).to_have_count(2)
-            await expect(page.locator('.workflow-record td[data-label="Declared state"] .badge').filter(has_text=re.compile("^Active$"))).to_have_count(3)
+            await expect(page.locator('.workflow-record td[data-label="Status"] .badge').filter(has_text=re.compile("^Not active$"))).to_have_count(2)
+            await expect(page.locator('.workflow-record td[data-label="Status"] .badge').filter(has_text=re.compile("^Active$"))).to_have_count(3)
             zulu = page.locator(".workflow-record").filter(has_text="Zulu project")
             await zulu.locator('[data-label="Projects"] button').click()
             await expect(page.locator("#detail")).to_contain_text("Active")
@@ -159,6 +174,31 @@ console.log('http://127.0.0.1:'+server.port);
                 saved = quote(json.dumps({"filters": {"status": [old_status]}}))
                 await page.goto(url + "/#list?tab=workflows&wfOrder=all&columns=" + saved)
                 await expect(records).to_have_count(count)
+            durik = {"id": "workflow:security-review", "name": "Security Review", "owner": "agent:durik",
+                     "type": "registered", "trigger": "on demand", "status": "on-demand",
+                     "declaredStatus": "registered-not-active", "ownership": ownership,
+                     "lastRun": {"status": "History unavailable", "lastAt": None,
+                                 "limitation": "No run history is connected for this workflow."}}
+            data["workflows"].append(durik)
+            data["agents"].append({"id": "agent:durik", "name": "Durik", "ownership": ownership})
+            await page.goto(url + "/#list?tab=workflows&wfOrder=all")
+            await page.reload()
+            await expect(page.locator('#head [data-column-key="status"]')).to_contain_text("Status")
+            manual = page.locator(".workflow-record").filter(has_text="Security Review")
+            await expect(manual.locator('td[data-label="Status"]')).to_have_text("On demand")
+            await expect(manual.locator('td[data-label="Last run evidence"]')).to_contain_text("History unavailable")
+            await manual.locator('[data-label="Projects"] button').click()
+            await expect(page.locator("#detail")).to_contain_text("On demand")
+            await page.locator("#detail").evaluate("e => e.close()")
+            await page.locator('#head [data-column-key="status"]').click()
+            await expect(page.locator("#column-menu").get_by_role("checkbox")).to_have_count(3)
+            await page.locator("#column-menu [data-none]").click()
+            await page.locator("#column-menu").get_by_role("checkbox", name="On demand", exact=False).check()
+            await page.locator("#column-menu [data-apply]").click()
+            await expect(records).to_have_count(1)
+            await page.reload()
+            await expect(records).to_have_count(1)
+            await expect(page.locator('.workflow-record td[data-label="Status"]')).to_have_text("On demand")
             assert not errors, errors
             await browser.close()
             print(json.dumps({"checks": ["owner groups and counts", "individual and all collapse",
