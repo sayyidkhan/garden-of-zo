@@ -218,8 +218,10 @@ export async function collectInventory(configs: RouterConfig[], discover = disco
         ["active", "registered-not-active"].includes(entry.availability);
       relate(id, owner, "workflow registry owner");
       for (const agent of entry.availableTo || []) relate(id, "agent:" + agent, "available to agent");
+      const runsVia = onDemand || (definition.spec?.implementation?.interface === "local-cli" && trigger.endsWith("request"))
+        ? "On demand" : entry.availability === "registered-not-active" ? "Not configured" : "Not recorded";
       workflows.push({ id, name: entry.displayName, description: entry.description, owner, type: "registered",
-        status: onDemand ? "on-demand" : entry.availability, declaredStatus: entry.availability, trigger,
+        status: onDemand ? "on-demand" : entry.availability, declaredStatus: entry.availability, trigger, runsVia,
         lastRun: entry.id === "youtube-research" ? host.youtubeEvidence : host.workflowEvidence?.[id] || {
           status: entry.availability === "registered-not-active" && !onDemand ? "Not active" : "History unavailable", lastAt: null,
           limitation: "No run history is connected for this workflow."
@@ -254,7 +256,7 @@ export async function collectInventory(configs: RouterConfig[], discover = disco
       const id = "automation:" + entry.id;
       const owner = taskOwners[entry.name] || null;
       workflows.push({ id, name: entry.name, owner, type: "automation", status: entry.active ? "enabled" : "paused",
-        trigger: entry.schedule, lastRun: host.workflowEvidence?.[entry.name] || {
+        trigger: entry.schedule, runsVia: "Zo", lastRun: host.workflowEvidence?.[entry.name] || {
           status: "History unavailable", lastAt: null, limitation: "Zo does not expose scheduled-task run history."
         }, source: "Zo Scheduled Tasks (saved list)" });
       if (owner && owner !== "Zo Agent") relate(id, owner, "documented scheduled task owner");

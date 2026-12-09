@@ -507,10 +507,17 @@ test("Durik on-demand status preserves declared availability and does not invent
   }));
   for (const id of ["workflow:security-review", "workflow:security-knowledge-learning"]) {
     const row = snapshot.workflows.find(workflow => workflow.id === id)!;
-    expect(row).toMatchObject({ owner: "agent:durik", trigger: "on demand", status: "on-demand" });
+    expect(row).toMatchObject({ owner: "agent:durik", trigger: "on demand", status: "on-demand", runsVia: "On demand" });
     expect(["active", "registered-not-active"]).toContain(row.declaredStatus);
     expect(row.lastRun).toMatchObject({ status: "History unavailable", lastAt: null });
   }
-  expect(snapshot.workflows.find(workflow => workflow.id === "workflow:operational-diagnosis")?.status)
-    .toBe("registered-not-active");
+  for (const id of ["workflow:operational-diagnosis", "workflow:community-support-response"]) {
+    expect(snapshot.workflows.find(workflow => workflow.id === id)).toBeUndefined();
+  }
+  for (const id of ["workflow:youtube-research", "workflow:instagram-media-research"]) {
+    expect(snapshot.workflows.find(workflow => workflow.id === id)?.runsVia).toBe("On demand");
+  }
+  for (const row of snapshot.workflows.filter(workflow => workflow.type === "automation")) {
+    expect(row.runsVia).toBe("Zo");
+  }
 });

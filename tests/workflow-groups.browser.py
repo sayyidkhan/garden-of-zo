@@ -31,6 +31,8 @@ console.log('http://127.0.0.1:'+server.port);
     for row in rows:
         row.update(type="registered", trigger="on demand", status="active",
                    ownership=ownership, lastRun={"status": "unknown", "lastAt": None})
+    for row, via in zip(rows, ["On demand", "Zo", "Not configured", "Zo", "Not recorded"]):
+        row["runsVia"] = via
     rows[1]["status"] = "enabled"
     rows[2]["status"] = "registered-not-active"
     rows[3]["status"] = "paused"
@@ -59,11 +61,11 @@ console.log('http://127.0.0.1:'+server.port);
             records = page.locator(".workflow-record")
             await expect(groups).to_have_count(4)
             await expect(records).to_have_count(5)
-            assert await page.locator('#head [data-column-key]').evaluate_all("nodes => nodes.map(n => n.dataset.columnKey)") == ["name", "category", "subcategory", "trigger", "status", "lastRun"]
-            await expect(records.first.locator('td')).to_have_count(6)
+            assert await page.locator('#head [data-column-key]').evaluate_all("nodes => nodes.map(n => n.dataset.columnKey)") == ["name", "category", "subcategory", "runsVia", "trigger", "status", "lastRun"]
+            await expect(records.first.locator('td')).to_have_count(7)
             await expect(records.first.locator('td').first).to_have_attribute("data-label", "Projects")
             await expect(page.locator('.workflow-record td[data-label="Owner"]')).to_have_count(0)
-            await expect(groups.first.locator('th')).to_have_attribute("colspan", "6")
+            await expect(groups.first.locator('th')).to_have_attribute("colspan", "7")
             report = page.locator(".workflow-record").filter(has_text="Beta project").locator('td[data-label="Last run evidence"]')
             await expect(report).to_have_text("7 Dec 2026, 9:00 am SGT")
             await expect(report).to_contain_text("SGT")
@@ -74,6 +76,18 @@ console.log('http://127.0.0.1:'+server.port);
             await expect(inactive).to_have_text("No history")
             await expect(report.locator("span")).to_have_attribute("title", "Succeeded · Latest saved job update.")
 
+            await expect(page.locator('.workflow-record td[data-label="Runs via"]')).to_have_count(5)
+            await expect(page.locator('.workflow-record').filter(has_text="Beta project").locator('td[data-label="Runs via"]')).to_have_text("On demand")
+            await page.locator('#head [data-column-key="runsVia"]').click()
+            await page.locator("#column-menu [data-none]").click()
+            await page.locator("#column-menu").get_by_role("checkbox", name="Zo", exact=False).check()
+            await page.locator("#column-menu [data-apply]").click()
+            await expect(records).to_have_count(2)
+            await page.reload()
+            await expect(records).to_have_count(2)
+            assert set(await page.locator('.workflow-record td[data-label="Runs via"]').all_text_contents()) == {"Zo"}
+            await page.goto(url + "/#list?tab=workflows")
+            await expect(records).to_have_count(5)
             alpha = page.locator('[data-workflow-group="agent:alpha"]')
             await expect(alpha).to_contain_text("2 workflows")
             await expect(alpha.locator(".database-ownership")).to_have_text("PAL / WORKFLOW")
@@ -94,9 +108,9 @@ console.log('http://127.0.0.1:'+server.port);
 
             await page.locator("#workflow-order").select_option("all")
             await expect(groups).to_have_count(0)
-            assert await page.locator('#head [data-column-key]').evaluate_all("nodes => nodes.map(n => n.dataset.columnKey)") == ["name", "category", "subcategory", "owner", "trigger", "status", "lastRun"]
+            assert await page.locator('#head [data-column-key]').evaluate_all("nodes => nodes.map(n => n.dataset.columnKey)") == ["name", "category", "subcategory", "owner", "runsVia", "trigger", "status", "lastRun"]
             await expect(page.locator('.workflow-record td[data-label="Owner"]')).to_have_count(5)
-            await expect(records.first.locator('td')).to_have_count(7)
+            await expect(records.first.locator('td')).to_have_count(8)
             await expect(page.locator(".workflow-record:visible")).to_have_count(5)
             await expect(page.locator("#workflow-groups-toggle")).to_be_hidden()
             names = await page.locator('.workflow-record td[data-label="Projects"] button').all_text_contents()
@@ -190,7 +204,7 @@ console.log('http://127.0.0.1:'+server.port);
                 await page.goto(url + "/#list?tab=workflows&wfOrder=all&columns=" + saved)
                 await expect(records).to_have_count(count)
             durik = {"id": "workflow:security-review", "name": "Security Review", "owner": "agent:durik",
-                     "type": "registered", "trigger": "on demand", "status": "on-demand",
+                     "type": "registered", "trigger": "on demand", "status": "on-demand", "runsVia": "On demand",
                      "declaredStatus": "registered-not-active", "ownership": ownership,
                      "lastRun": {"status": "History unavailable", "lastAt": None,
                                  "limitation": "No run history is connected for this workflow."}}
