@@ -111,6 +111,8 @@ const workflowStatusLabel = value => ({
   "registered-not-active": "Not active", paused: "Not active", disabled: "Not active", inactive: "Not active"
 })[value] || value || "Unknown";
 const workflowRunsVia = row => row.runsVia || "Not recorded";
+const workflowIndexSyncLabel = row => row.indexSync?.label === "Index in sync" ? "In sync" : row.indexSync?.label || "Unable to check";
+const workflowIndexSyncNote = row => [row.indexSync?.reason || "No index comparison is available.", row.indexSync?.scope].filter(Boolean).join(" ");
 const workflowRunsViaNote = row => ({
   Zo: "Zo Scheduled Tasks starts this automation.",
   "On demand": "Started when you or an authorised agent requests it.",
@@ -799,6 +801,7 @@ function workflowRow(row) {
     category: escape(categoryValue(row)), subcategory: escape(roleValue(row)),
     owner: entity(row.owner) ? link(row.owner, ownerName(row)) : row.owner ? "<strong>" + escape(ownerName(row)) + "</strong>" : escape(ownerName(row)),
     runsVia: '<span title="' + escape(workflowRunsViaNote(row)) + '">' + escape(workflowRunsVia(row)) + '</span>',
+    indexSync: '<button type="button" class="workflow-sync" data-index-sync="' + escape(row.indexSync?.status || "unavailable") + '" data-entity="' + escape(row.id) + '" title="' + escape(workflowIndexSyncNote(row)) + '">' + escape(workflowIndexSyncLabel(row)) + '</button>',
     trigger: "<small>" + escape(row.trigger) + "</small>", status: workflowStatus(row.status),
     lastRun: '<span title="' + escape([row.lastRun?.status, row.lastRun?.limitation].filter(value => value && value !== "unknown").join(" · ")) + '">' + escape(evidence.text) + '</span>'
   };
@@ -838,6 +841,14 @@ function updateWorkflowGroups() {
     for (let row = group.nextElementSibling; row?.matches(".workflow-record"); row = row.nextElementSibling) row.hidden = collapsed;
   }
   $("#workflow-tools").hidden = current !== "workflows";
+  $("#workflow-index-note").hidden = current !== "workflows";
+  const workflows = snapshot.workflows;
+  const matching = workflows.filter(row => row.indexSync?.status === "in-sync").length;
+  const extra = snapshot.coverage.workflowIndex?.extraEntries || 0;
+  const summary = $("#workflow-sync-summary");
+  summary.textContent = matching + " of " + workflows.length + " workflows in sync" +
+    (extra ? " · " + extra + " extra " + (extra === 1 ? "entry" : "entries") + " in the index" : "");
+  summary.title = snapshot.coverage.workflowIndex?.checkedAt ? "Checked " + when(snapshot.coverage.workflowIndex.checkedAt) + " SGT. Refresh to recheck the local index." : "Refresh to check the local index.";
   $("#workflow-order").value = workflowOrder;
   const toggle = $("#workflow-groups-toggle");
   toggle.hidden = workflowOrder === "all";
@@ -1504,7 +1515,7 @@ const definitions = {
   apps: ["App / destination", "Access", "Process state", "Service"],
   agents: ["Agent", "Role / runtime", "Process observation", "Registry state"],
   services: ["Service", "Process state", "Working directory", "Inventory mapping"],
-  workflows: ["Projects", "Category", "Sub-category", "Owner", "Runs via", "Trigger", "Status", "Last run evidence"],
+  workflows: ["Projects", "Category", "Sub-category", "Owner", "Runs via", "Trigger", "Status", "zo-workflows sync", "Last run evidence"],
   databases: ["Database", "Purpose", "Size + WAL"],
   issues: ["Severity", "Finding", "Entity"]
 };
@@ -1518,7 +1529,7 @@ const columnDefinitions = {
   apps: [nameField("Name"), ...labelFields, field("access", "Access", row => row.access), field("status", "Process state", row => row.status)],
   agents: [nameField("Name"), ...labelFields, field("runtime", "Runtime", row => row.runtime), field("status", "Process state", row => row.status), field("enabled", "Registry state", row => row.enabled ? "Enabled" : "Disabled")],
   services: [nameField("Service"), field("status", "Process state", row => row.status), field("workdir", "Working directory", row => row.workdir), field("mapped", "Inventory mapping", row => row.mapped ? "Linked" : "Unmapped")],
-  workflows: [nameField("Projects"), ...labelFields, field("owner", "Owner", ownerName), field("runsVia", "Runs via", workflowRunsVia), field("trigger", "Trigger", row => row.trigger), field("status", "Status", row => workflowStatusLabel(row.status)),
+  workflows: [nameField("Projects"), ...labelFields, field("owner", "Owner", ownerName), field("runsVia", "Runs via", workflowRunsVia), field("trigger", "Trigger", row => row.trigger), field("status", "Status", row => workflowStatusLabel(row.status)), field("indexSync", "zo-workflows sync", workflowIndexSyncLabel),
     field("lastRun", "Last run evidence", workflowRunText, { numeric: true, date: true, sortValue: row => workflowRunEvidence(row).date })],
   databases: [field("name", "Database", displayName), field("owner", "Owner", ownerName), field("component", "Used by", databaseUsedBy), ...labelFields, field("size", "Size + WAL", row => row.bytes + row.walBytes, { numeric: true, format: value => bytes(Number(value)) }),
     field("remarks", "Remarks", row => row.remarks || "—")],
@@ -1546,6 +1557,9 @@ const seededLabels = new Set();
 function migrateFilters() {
   if (!snapshot) return;
   const state = columnControls.state;
+  if (current === "workflows" && state.filters.indexSync) {
+    state.filters.indexSync = [...new Set(state.filters.indexSync.map(value => value === "Index in sync" ? "In sync" : value))];
+  }
   if (current === "workflows" && state.filters.status) {
     state.filters.status = [...new Set(state.filters.status.map(workflowStatusLabel))];
   }
@@ -1738,7 +1752,7 @@ function render() {
   const owner = $("#owner").value;
   const access = document.querySelector('[data-filter][aria-pressed="true"]').dataset.filter;
   migrateFilters();
-  const searchRows = snapshot[current].filter(row => !query || (JSON.stringify(row) + name(row.owner) + (current === "databases" ? databaseUsedBy(row) : current === "workflows" ? workflowStatusLabel(row.status) : "")).toLowerCase().includes(query));
+  const searchRows = snapshot[current].filter(row => !query || (JSON.stringify(row) + name(row.owner) + (current === "databases" ? databaseUsedBy(row) : current === "workflows" ? workflowStatusLabel(row.status) + " " + workflowIndexSyncLabel(row) : "")).toLowerCase().includes(query));
   columnRows = searchRows;
   $("#database-tools").hidden = current !== "databases";
   if (current === "databases") {
@@ -1760,7 +1774,7 @@ function render() {
   }
   const rows = sortRows(columnControls.filter(columnRows));
   tableKeys.databases = ["name", "purpose", ...databaseExtraColumns];
-  tableKeys.workflows = ["name", "category", "subcategory", ...(workflowOrder === "all" ? ["owner"] : []), "runsVia", "trigger", "status", "lastRun"];
+  tableKeys.workflows = ["name", "category", "subcategory", ...(workflowOrder === "all" ? ["owner"] : []), "runsVia", "trigger", "status", "indexSync", "lastRun"];
 
   $(".table-wrap").classList.toggle("database-scroll", current === "databases");
   $(".table-wrap").classList.toggle("workflow-scroll", current === "workflows");
@@ -1852,8 +1866,11 @@ function detail(id) {
 
   highlightDatabase();
   $("#detail-title").textContent = displayName(row);
-  const fields = Object.entries(row).filter(([key]) => !["id", "displayName"].includes(key) && (key !== "name" || row.displayName)).map(([key, value]) => [key === "name" ? "Filename" : key, key === "status" && snapshot.workflows.includes(row) ? workflowStatusLabel(value) : value]);
+  const fields = Object.entries(row).filter(([key]) => !["id", "displayName", "indexSync"].includes(key) && (key !== "name" || row.displayName)).map(([key, value]) => [key === "name" ? "Filename" : key, key === "status" && snapshot.workflows.includes(row) ? workflowStatusLabel(value) : value]);
   $("#detail-body").innerHTML = "<dl>" + fields.map(([key,value]) => "<dt>" + escape(key.replace(/([A-Z])/g, " $1")) + "</dt><dd>" + (key === "owner" ? (entity(value) ? link(value) : escape(ownerName(row))) : key === "componentEntity" ? link(value, row.component) : key === "href" && /^https:\/\//.test(value) ? '<a target="_blank" rel="noreferrer" href="' + escape(value) + '">Open destination ↗</a>' : escape(typeof value === "object" ? JSON.stringify(value, null, 2) : value)) + "</dd>").join("") + "</dl>";
+  if (snapshot.workflows.includes(row)) {
+    $("#detail-body").insertAdjacentHTML("afterbegin", '<p class="workflow-sync-detail"><strong>zo-workflows: ' + escape(workflowIndexSyncLabel(row)) + '</strong><br>' + escape(workflowIndexSyncNote(row)) + '</p>');
+  }
   for (const [direction, heading] of [["from", "Depends on / uses"], ["to", "Used by / affected consumers"]]) {
     const other = direction === "from" ? "to" : "from";
     const related = snapshot.dependencies.filter(d => d[direction] === id);

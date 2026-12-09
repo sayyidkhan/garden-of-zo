@@ -42,6 +42,7 @@ export function renderInventory(cards = "") {
       <label class="database-order-label"><span>View</span><select id="workflow-order" aria-label="Workflow grouping"><option value="grouped">Group by owner</option><option value="all">Across projects</option></select></label>
       <button type="button" class="database-group-link" id="workflow-groups-toggle">Collapse all</button>
     </div>
+    <p id="workflow-index-note" hidden><strong id="workflow-sync-summary" role="status" aria-live="polite"></strong><br>Compare workflow identity, triggers and captured schedules with the local <a href="https://github.com/sayyidkhan/zo-workflows/blob/main/index.yaml" target="_blank" rel="noopener noreferrer">zo-workflows index</a>. Prompts and schedules are captured; provider restore checks are still pending.</p>
     <div class="column-summary" data-columns-summary hidden role="status"></div>
     <div class="table-wrap"><table aria-label="Inventory records"><thead id="head"></thead><tbody id="rows"></tbody></table></div>
     <div id="notice" class="alert" hidden role="status"></div>

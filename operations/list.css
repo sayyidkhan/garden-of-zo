@@ -1051,6 +1051,8 @@
   #inventory.is-database-view #database-groups-toggle { min-height:44px; font-size:12px }
 }
 
+#inventory #workflow-index-note { margin:0 0 16px; color:var(--muted); font-size:12px; line-height:1.6; overflow-wrap:anywhere }
+#inventory #workflow-index-note a { color:var(--gold); text-underline-offset:3px }
 #inventory #workflow-tools { display:flex; justify-content:flex-end; align-items:center; gap:16px; margin-bottom:16px }
 #inventory .workflow-scroll .workflow-group-heading { position:static; width:100%; max-width:100% }
 #inventory .workflow-group-heading button { min-height:44px }
@@ -1066,3 +1068,13 @@
 @media(max-width:600px) {
   #inventory .workflow-scroll .workflow-group-heading .database-group-count { grid-template-columns:minmax(0,1fr) }
 }
+
+#inventory .workflow-sync { display:inline-flex; align-items:center; gap:7px; border:0; padding:0; background:none; color:var(--muted); font:500 12px/1.5 var(--sans); text-align:left }
+#inventory .workflow-sync::before { content:""; flex:none; width:6px; height:6px; border-radius:50%; background:currentColor }
+#inventory .workflow-sync[data-index-sync="in-sync"] { color:var(--green) }
+#inventory .workflow-sync:is([data-index-sync="out-of-sync"],[data-index-sync="not-indexed"],[data-index-sync="stale-source"],[data-index-sync="capture-needed"]) { color:var(--gold) }
+#inventory .workflow-sync:hover { text-decoration:underline; text-underline-offset:3px }
+#inventory #workflow-sync-summary { color:var(--text); font-weight:500 }
+#inventory .workflow-sync-detail { margin-bottom:16px; color:var(--muted) }
+@media(min-width:761px) { #inventory table.workflow-table thead th:has([data-column-key="indexSync"]) { width:124px } }
+@media(max-width:600px) { #inventory .workflow-sync { min-height:44px } }

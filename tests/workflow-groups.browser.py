@@ -33,6 +33,10 @@ console.log('http://127.0.0.1:'+server.port);
                    ownership=ownership, lastRun={"status": "unknown", "lastAt": None})
     for row, via in zip(rows, ["On demand", "Zo", "Not configured", "Zo", "Not recorded"]):
         row["runsVia"] = via
+    for row, status, label in zip(rows, ["in-sync", "out-of-sync", "not-indexed", "stale-source", "unavailable"],
+            ["In sync", "Out of sync", "Not indexed", "Update task list", "Unable to check"]):
+        row["indexSync"] = {"status": status, "label": label, "reason": "Index comparison reason.",
+                            "scope": "Name, owner and Runs via only. Recipe backups and GitHub publication are not verified."}
     rows[1]["status"] = "enabled"
     rows[2]["status"] = "registered-not-active"
     rows[3]["status"] = "paused"
@@ -61,11 +65,11 @@ console.log('http://127.0.0.1:'+server.port);
             records = page.locator(".workflow-record")
             await expect(groups).to_have_count(4)
             await expect(records).to_have_count(5)
-            assert await page.locator('#head [data-column-key]').evaluate_all("nodes => nodes.map(n => n.dataset.columnKey)") == ["name", "category", "subcategory", "runsVia", "trigger", "status", "lastRun"]
-            await expect(records.first.locator('td')).to_have_count(7)
+            assert await page.locator('#head [data-column-key]').evaluate_all("nodes => nodes.map(n => n.dataset.columnKey)") == ["name", "category", "subcategory", "runsVia", "trigger", "status", "indexSync", "lastRun"]
+            await expect(records.first.locator('td')).to_have_count(8)
             await expect(records.first.locator('td').first).to_have_attribute("data-label", "Projects")
             await expect(page.locator('.workflow-record td[data-label="Owner"]')).to_have_count(0)
-            await expect(groups.first.locator('th')).to_have_attribute("colspan", "7")
+            await expect(groups.first.locator('th')).to_have_attribute("colspan", "8")
             report = page.locator(".workflow-record").filter(has_text="Beta project").locator('td[data-label="Last run evidence"]')
             await expect(report).to_have_text("7 Dec 2026, 9:00 am SGT")
             await expect(report).to_contain_text("SGT")
@@ -88,6 +92,26 @@ console.log('http://127.0.0.1:'+server.port);
             assert set(await page.locator('.workflow-record td[data-label="Runs via"]').all_text_contents()) == {"Zo"}
             await page.goto(url + "/#list?tab=workflows")
             await expect(records).to_have_count(5)
+            await expect(page.locator("#workflow-sync-summary")).to_contain_text("1 of 5 workflows")
+            await expect(page.locator('.workflow-record td[data-label="zo-workflows sync"]')).to_have_count(5)
+            await page.locator('#head [data-column-key="indexSync"]').click()
+            await page.locator("#column-menu [data-none]").click()
+            await page.locator("#column-menu").get_by_role("checkbox", name="Out of sync", exact=False).check()
+            await page.locator("#column-menu [data-apply]").click()
+            await expect(records).to_have_count(1)
+            await page.reload()
+            await expect(records).to_have_count(1)
+            await expect(page.locator('.workflow-record td[data-label="zo-workflows sync"]')).to_have_text("Out of sync")
+            await expect(page.locator("#workflow-sync-summary")).to_contain_text("1 of 5 workflows")
+            await page.locator('[data-index-sync="out-of-sync"]').click()
+            await expect(page.locator("#detail")).to_contain_text("Index comparison reason.")
+            await expect(page.locator("#detail")).to_contain_text("Recipe backups and GitHub publication are not verified.")
+            await page.locator("#detail").evaluate("e => e.close()")
+            await page.goto(url + "/#list?tab=databases")
+            await expect(page.locator("#workflow-index-note")).to_be_hidden()
+            await page.goto(url + "/#list?tab=workflows")
+            await expect(records).to_have_count(5)
+            await expect(page.locator("#workflow-index-note")).to_be_visible()
             alpha = page.locator('[data-workflow-group="agent:alpha"]')
             await expect(alpha).to_contain_text("2 workflows")
             await expect(alpha.locator(".database-ownership")).to_have_text("PAL / WORKFLOW")
@@ -108,9 +132,9 @@ console.log('http://127.0.0.1:'+server.port);
 
             await page.locator("#workflow-order").select_option("all")
             await expect(groups).to_have_count(0)
-            assert await page.locator('#head [data-column-key]').evaluate_all("nodes => nodes.map(n => n.dataset.columnKey)") == ["name", "category", "subcategory", "owner", "runsVia", "trigger", "status", "lastRun"]
+            assert await page.locator('#head [data-column-key]').evaluate_all("nodes => nodes.map(n => n.dataset.columnKey)") == ["name", "category", "subcategory", "owner", "runsVia", "trigger", "status", "indexSync", "lastRun"]
             await expect(page.locator('.workflow-record td[data-label="Owner"]')).to_have_count(5)
-            await expect(records.first.locator('td')).to_have_count(8)
+            await expect(records.first.locator('td')).to_have_count(9)
             await expect(page.locator(".workflow-record:visible")).to_have_count(5)
             await expect(page.locator("#workflow-groups-toggle")).to_be_hidden()
             names = await page.locator('.workflow-record td[data-label="Projects"] button').all_text_contents()
@@ -199,6 +223,10 @@ console.log('http://127.0.0.1:'+server.port);
             await expect(records).to_have_count(2)
             await page.reload()
             await expect(records).to_have_count(2)
+            saved_sync = quote(json.dumps({"filters": {"indexSync": ["Index in sync"]}}))
+            await page.goto(url + "/#list?tab=workflows&columns=" + saved_sync)
+            await expect(records).to_have_count(1)
+            await expect(page.locator('.workflow-record td[data-label="zo-workflows sync"]')).to_have_text("In sync")
             for old_status, count in [("enabled", 3), ("active", 3), ("registered-not-active", 2), ("paused", 2)]:
                 saved = quote(json.dumps({"filters": {"status": [old_status]}}))
                 await page.goto(url + "/#list?tab=workflows&wfOrder=all&columns=" + saved)
@@ -271,7 +299,7 @@ console.log('http://127.0.0.1:'+server.port);
                 assert await page.evaluate("document.documentElement.scrollWidth <= innerWidth")
             assert not errors, errors
             await browser.close()
-            print(json.dumps({"checks": ["owner groups and counts", "individual and all collapse",
+            print(json.dumps({"checks": ["index sync column, filter reload, summary and reasons", "owner groups and counts", "individual and all collapse",
                 "search/filter integration", "refresh and view-switch state", "global sorting",
                 "URL reload", "320/390/1440px layouts", "empty results", "standard Active/Not active table/details/filter labels", "legacy status filter migration"], "pageErrors": errors}))
     finally:

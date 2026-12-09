@@ -4,6 +4,7 @@ import type { RouterConfig } from "../config";
 import { projectOwnership, ownershipLabel } from "../project-labels";
 import { readBackupPreferences } from "./backup-preferences";
 import { annotateBackupOwners } from "./backup-owners";
+import { readWorkflowIndex, workflowIndexSync } from "./workflow-index";
 
 const kingdom = "/home/workspace/Start/pal/kingdom-of-pal";
 const ideasBankDatabase = "/home/workspace/Start/pal/pal-projects/idea-backlog/.data/ideas-bank.sqlite3";
@@ -269,6 +270,15 @@ export async function collectInventory(configs: RouterConfig[], discover = disco
     reason: "Garden’s saved list of task names, schedules and enabled states needs updating. This warning does not mean your tasks have failed; task run results are not available here.",
     nextStep: "Click Update task list to get the latest schedules from Zo. Garden will update this list and clear the warning. Your tasks and their schedules stay unchanged."
   });
+  const workflowIndex = await readWorkflowIndex();
+  for (const workflow of workflows) {
+    workflow.indexSync = workflowIndexSync(workflow as { id: string; name: string }, workflowIndex, observedAt, automationCoverage.status === "snapshot");
+  }
+  const workflowIndexCoverage = { status: workflowIndex.status, checkedAt: observedAt,
+    scope: "Local YAML records: workflow identity, Runs via and captured Zo RRULE/enabled state; live prompts, provider restore and GitHub publication are not verified.",
+    indexedCount: workflowIndex.status === "available" ? workflowIndex.entries.length : null,
+    extraEntries: workflowIndex.status === "available" ? workflowIndex.entries.filter(entry =>
+      !workflows.some(row => row.id === entry.id)).length : null };
   for (const app of apps) {
     const gateway = service(app.access === "private" ? "private-apps" : "public-apps");
     if (gateway) relate(app.id, gateway.id, "gateway route");
@@ -430,7 +440,7 @@ export async function collectInventory(configs: RouterConfig[], discover = disco
   const recordDependencies = dependencies.map(edge => ({ ...edge, to: recordIds.get(edge.to) || edge.to, from: recordIds.get(edge.from) || edge.from }));
   return { observedAt, services, apps, agents, workflows, databases: records,
     dependencies: recordDependencies.filter((edge, i) => edge.from !== edge.to && recordDependencies.findIndex(other => other.from === edge.from && other.to === edge.to) === i), issues,
-    coverage: { databases: host.coverage, automations: automationCoverage, backupOwnersComplete,
+    coverage: { databases: host.coverage, automations: automationCoverage, workflowIndex: workflowIndexCoverage, backupOwnersComplete,
       apps: "Listed catalogue apps, matching the public Apps filter. Compatibility aliases and hidden tools are excluded; their managed services remain under Services. Garden itself is represented by zo-platform under Services.",
       services: "Live supervisor configuration and process state. Running does not prove application health.",
       agents: "Kingdom of PAL manifests; permissions and enabled flags are declarations, not runtime enforcement checks.",
