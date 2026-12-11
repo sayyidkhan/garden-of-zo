@@ -48,6 +48,7 @@ console.log("http://127.0.0.1:"+server.port);
                 async def open_policy(width):
                     await page.set_viewport_size({"width": width, "height": 900})
                     await page.goto(url + "/#list?tab=databases")
+                    await page.get_by_role("button", name="Backup options", exact=True).click()
                     await page.get_by_role("button", name="Backup policy", exact=True).click()
                     await expect(page.locator("#backup-policy-dialog")).to_be_visible()
                 for width, limit in [(1440, 3), (390, 5), (320, 1)]:
@@ -82,6 +83,7 @@ console.log("http://127.0.0.1:"+server.port);
                 await page.get_by_role("button", name="Save copy limit", exact=True).click()
                 await expect(page.locator("#backup-limit-feedback")).to_contain_text("Limit saved")
                 await page.keyboard.press("Escape")
+                await page.get_by_role("button", name="Backup options", exact=True).click()
                 await page.get_by_role("button", name="Backup schedule", exact=True).click()
                 await page.locator("#backup-schedule-time").fill("05:15")
                 await page.get_by_role("button", name="Save schedule", exact=True).click()

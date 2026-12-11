@@ -52,6 +52,7 @@ console.log('http://127.0.0.1:'+server.port);
                 assert await dialog.evaluate('(e)=>e.scrollWidth<=e.clientWidth+1')
                 await dialog.screenshot(path=root / '_scratch' / ('cloud-backup-details-' + str(width) + '.png'))
                 await page.keyboard.press('Escape')
+                await page.get_by_role("button", name="Backup options", exact=True).click()
                 await page.get_by_role('button', name='Backup policy', exact=True).click()
                 await expect(page.locator('#backup-policy-storage')).to_have_text('Local + Google Drive')
                 await expect(page.locator('#backup-policy-cloud')).to_contain_text('garden_of_zo/database_backups')

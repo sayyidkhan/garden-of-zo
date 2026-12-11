@@ -9,9 +9,32 @@
 #inventory p { margin:0 }
 #inventory .sr-only { position:absolute; width:1px; height:1px; padding:0; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap }
 #inventory .inventory-result-heading { display:flex; flex:1; align-items:flex-end; justify-content:space-between; flex-wrap:wrap; gap:12px; min-width:0 }
-#inventory .inventory-actions { display:flex; align-items:center; flex-wrap:wrap; gap:8px; max-width:100% }
-#inventory .inventory-actions .button { display:inline-flex; align-items:center; justify-content:center; box-sizing:border-box; height:40px; min-height:40px; border-radius:8px; font:500 12px var(--sans); white-space:nowrap }
-@media(max-width:600px) { #inventory .inventory-actions #open-backup-selection { min-height:44px } }
+#inventory .inventory-title-block { display:flex; flex:1; align-items:center; justify-content:space-between; gap:12px; min-width:0 }
+#inventory .inventory-title-block>div:first-child { min-width:0 }
+#inventory .inventory-observation-actions { display:flex; align-items:center; justify-content:flex-end; flex-wrap:wrap; gap:8px }
+#inventory .inventory-observation-actions .button { display:inline-flex; align-items:center; justify-content:center; box-sizing:border-box; min-height:40px; border-radius:8px; font:500 12px var(--sans) }
+#inventory #refresh svg { display:none; width:20px; height:20px; flex:none; transform-origin:center }
+#inventory #open-backup-options { width:44px; min-width:44px; height:44px; min-height:44px; padding:10px }
+#inventory #open-backup-options svg { width:20px; height:20px }
+#inventory #backup-options { box-sizing:border-box; position:fixed; inset:auto; bottom:auto; right:auto; height:calc(12px + var(--backup-option-count,3)*46px); min-height:0; max-height:calc(100dvh - 24px); overflow-y:auto; margin:0; padding:6px; border:1px solid var(--line); border-radius:10px; background:#10282d; color:var(--text); box-shadow:0 12px 32px #0006; max-width:calc(100vw - 24px) }
+#inventory #backup-options:popover-open { display:grid; grid-template-rows:repeat(var(--backup-option-count,3),44px); align-content:start; gap:2px }
+#inventory #backup-options .button { box-sizing:border-box; display:block; width:100%; height:44px; min-height:44px; border:0; border-radius:6px; background:none; text-align:left; font:500 13px var(--sans) }
+#inventory #backup-options .button:hover { background:rgba(228,193,120,.08) }
+#inventory.has-compact-refresh .inventory-title-block { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:8px 12px }
+#inventory.has-compact-refresh .inventory-title-block>div:first-child { display:contents }
+#inventory.has-compact-refresh #section-title { grid-column:1; grid-row:1; align-self:center }
+#inventory.has-compact-refresh #caption { grid-column:1 / -1; grid-row:2; margin:0 }
+#inventory.has-compact-refresh .inventory-observation-actions { display:grid; grid-template-columns:44px; gap:8px; grid-column:2; grid-row:1 }
+#inventory.has-backup-options .inventory-observation-actions { grid-template-columns:44px 44px }
+#inventory.has-compact-refresh #inventory-stale { grid-column:1 / -1; grid-row:2; justify-self:end }
+#inventory.has-compact-refresh #refresh { grid-column:1; grid-row:1 }
+#inventory.has-compact-refresh #open-backup-options { grid-column:2; grid-row:1 }
+#inventory.has-compact-refresh #refresh { width:44px; height:44px; min-height:44px; padding:10px; flex:none }
+#inventory.has-compact-refresh #refresh svg { display:block }
+#inventory.has-compact-refresh #refresh span { display:none }
+#inventory.has-compact-refresh #refresh[aria-busy=true] svg { animation:inventory-refresh 1s linear infinite }
+@keyframes inventory-refresh { to { transform:rotate(360deg) } }
+@media(prefers-reduced-motion:reduce) { #inventory.has-compact-refresh #refresh[aria-busy=true] svg { animation:none } }
 #inventory #evidence-caption:empty { display:none }
 #inventory .button { border:1px solid var(--line); border-radius:10px; background:rgba(138,199,180,.05); color:var(--text); padding:8px 14px }
 #inventory .button:hover { border-color:var(--gold); background:rgba(228,193,120,.08) }
@@ -643,9 +666,8 @@
   #inventory .database-scroll table.database-table .database-record td[data-field=backupStatus] { grid-column:1 / -1 }
 }
 
-#inventory #database-group-controls { display:inline-flex; align-items:center; flex:none; margin-left:4px }
-#inventory #database-group-controls .database-group-link { min-height:44px; min-width:72px; padding:0; font-size:13px }
-#inventory #database-group-controls button:disabled { cursor:default; opacity:.45 }
+#inventory #database-group-controls { display:inline-flex; align-items:center; flex:none }
+#inventory .inventory-grouping button:disabled { cursor:default; opacity:.45 }
 #inventory :is(.database-scroll,.workflow-scroll) .database-group-heading { display:grid; grid-template-columns:minmax(0,1fr) auto; width:var(--database-group-width,100%); max-width:calc(var(--database-table-min) - 32px); gap:12px }
 #inventory .database-group-summary { display:flex; align-items:center; flex-wrap:wrap; gap:6px 16px; min-width:0 }
 #inventory .database-group-count { margin-left:0 }
@@ -669,7 +691,6 @@
   #inventory :is(.database-scroll,.workflow-scroll) .database-group-heading .database-group-toggle { color:#b8cdc3; align-self:start; font-size:12px }
   #inventory .database-group-toggle { grid-column:2; grid-row:1 }
   #inventory .database-group-link { min-height:44px }
-  #inventory #database-group-controls .database-group-link { font-size:12px; min-width:68px }
 }
 
 #inventory .database-view-icon[aria-disabled="true"] { opacity:.32; cursor:not-allowed }
@@ -821,8 +842,10 @@
 #inventory .database-quick-filters button { display:inline-flex; align-items:center; gap:6px; min-height:36px; padding:5px 10px; border:1px solid var(--line); border-radius:20px; color:var(--muted); background:transparent; font:inherit }
 #inventory .database-quick-filters button[aria-pressed=true] { color:var(--green); border-color:var(--green); background:#173a36 }
 #inventory .database-quick-filters button span { font-size:11px; opacity:.8 }
-#inventory .database-view-actions { display:flex; align-items:center; gap:12px; margin-left:auto; flex:none }
-#inventory .database-order-label { display:flex; align-items:center; gap:8px; color:var(--muted); font-size:12px }
+#inventory .inventory-grouping { display:flex; justify-content:flex-end; align-items:center; gap:12px; margin-left:auto; flex:none }
+#inventory .inventory-grouping-label { display:flex; min-width:0; color:var(--muted); font-size:12px }
+#inventory .inventory-grouping .database-group-link { min-height:44px; min-width:72px; padding:0; font-size:13px }
+#inventory #workflow-tools { margin-bottom:12px }
 #inventory :is(#database-order,#workflow-order) { appearance:none; -webkit-appearance:none; box-sizing:border-box; min-height:36px; max-width:100%; border:1px solid var(--line); border-radius:8px; color:var(--text); background:#10282d; padding:7px 36px 7px 12px; font:inherit; cursor:pointer; background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%2395aaa9' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"); background-repeat:no-repeat; background-position:right 12px center; background-size:16px }
 @media (forced-colors:active) { #inventory :is(#database-order,#workflow-order) { appearance:auto; -webkit-appearance:auto; background-image:none } }
 #inventory .database-purpose { display:block }
@@ -1026,15 +1049,8 @@
 #inventory #file-backup-policy-dialog .dialog-head .button { flex:none; white-space:nowrap }
 @media(max-width:600px) { #inventory #file-backup-policy-dialog h2 { font-size:24px } }
 
-#inventory .mobile-action-label { display:none }
 @media(max-width:600px) {
-  #inventory.is-database-view .inventory-result-heading { display:grid; grid-template-columns:minmax(0,1fr); gap:16px; width:100% }
-  #inventory.is-database-view .inventory-actions { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); width:100%; gap:8px }
-  #inventory.is-database-view #inventory-stale { grid-column:1 / -1; justify-self:start }
-  #inventory.is-database-view .inventory-actions .button { width:100%; height:44px; min-height:44px; padding:8px; font-size:12px }
-  #inventory.is-database-view #open-backup-selection { border-color:#8e8059; color:var(--gold) }
-  #inventory.is-database-view .desktop-action-label { display:none }
-  #inventory.is-database-view .mobile-action-label { display:inline }
+  #inventory.has-compact-refresh .inventory-result-heading { display:grid; grid-template-columns:minmax(0,1fr); gap:16px; width:100% }
   #inventory.is-database-view .database-caption-context { display:none }
   #inventory.is-database-view .directory-refine { gap:8px; margin-bottom:12px }
   #inventory.is-database-view .directory-search label { position:absolute; width:1px; height:1px; padding:0; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap }
@@ -1044,23 +1060,20 @@
   #inventory.is-database-view .database-quick-filters button { grid-column:span 2; justify-content:space-between; border-radius:8px; padding:8px; font-size:11px; line-height:1.3; min-width:0 }
   #inventory.is-database-view .database-quick-filters button:nth-child(n+4) { grid-column:span 3 }
   #inventory.is-database-view .database-quick-filters button span { font-variant-numeric:tabular-nums; font-size:11px }
-  #inventory.is-database-view .database-view-actions { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:12px; width:100%; margin:0 }
-  #inventory.is-database-view .database-order-label { min-width:0 }
-  #inventory.is-database-view .database-order-label>span { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0,0,0,0) }
-  #inventory.is-database-view #database-order { width:100%; font-size:12px }
-  #inventory.is-database-view #database-groups-toggle { min-height:44px; font-size:12px }
+}
+
+@media(max-width:600px) {
+  #inventory .inventory-grouping { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:12px; width:100%; margin:0 }
+  #inventory #workflow-tools { margin-bottom:12px }
+  #inventory .inventory-grouping select { min-width:0; width:100%; font-size:12px }
+  #inventory .inventory-grouping .database-group-link { font-size:12px; min-width:68px }
 }
 
 #inventory #workflow-index-note { margin:0 0 16px; color:var(--muted); font-size:12px; line-height:1.6; overflow-wrap:anywhere }
 #inventory #workflow-index-note a { color:var(--gold); text-underline-offset:3px }
-#inventory #workflow-tools { display:flex; justify-content:flex-end; align-items:center; gap:16px; margin-bottom:16px }
 #inventory .workflow-scroll .workflow-group-heading { position:static; width:100%; max-width:100% }
 #inventory .workflow-group-heading button { min-height:44px }
 @media(max-width:600px) {
-  #inventory #workflow-tools { justify-content:space-between; gap:12px }
-  #inventory #workflow-tools .database-order-label { min-width:0 }
-  #inventory #workflow-order { min-width:0; width:100% }
-  #inventory #workflow-groups-toggle { min-height:44px; white-space:nowrap }
   #inventory table.workflow-table tr.workflow-group { padding:0; margin:18px 0 8px; border:0 }
   #inventory table.workflow-table tr.workflow-record { box-sizing:border-box; padding:12px; margin:8px 0; border:1px solid var(--line); border-radius:8px; background:#10282d }
 }

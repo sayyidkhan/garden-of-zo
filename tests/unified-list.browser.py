@@ -326,6 +326,29 @@ async def main():
             assert await page.locator("#rows .database-name").count() == len(inventory["databases"])
             checks.append("Old database links migrate usage, owner and numeric sorting into visible field menus, survive reload and clear together")
             await page.locator("#tabs [data-tab='services']").click()
+            assert await page.locator('#head [data-column-key]').evaluate_all("nodes => nodes.map(n => n.dataset.columnKey)") == ["name", "category", "subcategory", "status", "uptime", "codeLocalAt", "codeGitAt", "workdir", "repository"]
+            service_row = page.locator('#rows tr').first
+            assert await service_row.locator('td').count() == 9
+            assert await service_row.locator('td[data-label="Service"] .project-label').count() == 0
+            assert await service_row.locator('td[data-label="Category"]').inner_text()
+            assert await service_row.locator('td[data-label="Sub-category"]').inner_text()
+            for row in await page.locator("#rows tr").all():
+                service_id = await row.locator("td").first.locator("[data-entity]").get_attribute("data-entity")
+                service = next(s for s in inventory["services"] if s["id"] == service_id)
+                for label, key in [("Latest Code Change (Local)", "codeLocalAt"), ("Latest Code Change (Git)", "codeGitAt")]:
+                    text = await row.locator(f'td[data-label="{label}"]').inner_text()
+                    assert ("SGT" in text) if service.get(key) else text == "—"
+                uptime = await row.locator('td[data-label="Service Uptime"]').inner_text()
+                assert uptime == "—" if service["status"] != "running" or not service.get("startedAt") else uptime != "—"
+                cell = row.locator('td[data-label="Git repository"]')
+                repository = service.get("repository")
+                if repository:
+                    assert await cell.locator("a").get_attribute("href") == repository["url"]
+                    assert repository["name"] in await cell.inner_text()
+                else:
+                    assert await cell.inner_text() == "—"
+            assert "Inventory mapping" not in await page.locator('#head').inner_text()
+            checks.append("Services show separate Category/Sub-category columns without duplicate badges beneath the name")
             await page.locator("#search").fill("runa")
             assert await page.locator("#rows .entity").count() > 0
             assert "q=runa" in page.url

@@ -294,7 +294,8 @@ console.log("http://127.0.0.1:"+server.port);
             await page.route("**/operations/api/backups/update*", backup_action)
             backup_dialog = page.locator("#backup-dialog")
             backup = backup_dialog.get_by_role("button", name="Back up now for b-large.sqlite", exact=True)
-            bulk = page.get_by_role("button", name="Choose databases to backup…", exact=True)
+            bulk = page.get_by_role("button", name="Back up databases", exact=True)
+            await expect(bulk).to_be_hidden()
             row_backup = page.locator("#rows").get_by_role("button", name="Back up now for b-large.sqlite", exact=True)
             assert await page.locator("#rows [data-refresh-backup]").count() == 1
             assert await page.get_by_text("Orin via Hermes · Daily at 03:00 SGT", exact=True).is_visible()
@@ -311,6 +312,7 @@ console.log("http://127.0.0.1:"+server.port);
                 data["backupSchedule"]["time"] = "05:15"
                 await route.fulfill(json=data["backupSchedule"])
             await page.route("**/operations/api/backups/schedule", schedule_action)
+            await page.get_by_role("button", name="Backup options", exact=True).click()
             await page.get_by_role("button", name="Backup schedule", exact=True).click()
             dialog = page.get_by_role("dialog", name="Garden backup schedule")
             await expect(dialog.get_by_label("Time (SGT)")).to_have_value("04:30")
@@ -320,7 +322,47 @@ console.log("http://127.0.0.1:"+server.port);
             await dialog.get_by_role("button", name="Close").click()
             await expect(page.get_by_text("Garden of Zo · Daily at 05:15 SGT", exact=True)).to_be_visible()
             checks.append("Backup schedule shows its owner and live timing and saves settings on mobile")
+            options = page.get_by_role("button", name="Backup options", exact=True)
+            await expect(options).to_be_focused()
+            for width in [320, 390, 760, 1440]:
+                await page.set_viewport_size({"width": width, "height": 900})
+                await options.scroll_into_view_if_needed()
+                await options.focus()
+                await page.keyboard.press("ArrowDown")
+                await expect(bulk).to_be_focused()
+                await page.keyboard.press("ArrowDown")
+                await expect(page.locator("#open-backup-schedule")).to_be_focused()
+                await expect(options).to_have_attribute("aria-expanded", "true")
+                menu = page.locator("#backup-options")
+                bounds = await menu.bounding_box()
+                assert 146 <= bounds["height"] <= 154, bounds
+                refresh_box = await page.locator("#refresh").bounding_box()
+                options_box = await options.bounding_box()
+                assert abs(refresh_box["y"] - options_box["y"]) < 1
+                assert options_box["x"] >= refresh_box["x"] + refresh_box["width"]
+                assert bounds["x"] >= 0 and bounds["x"] + bounds["width"] <= width
+                assert bounds["y"] >= 0 and bounds["y"] + bounds["height"] <= 900
+                await page.keyboard.press("ArrowDown")
+                await expect(page.locator("#open-backup-policy")).to_be_focused()
+                await page.keyboard.press("Enter")
+                await expect(page.locator("#backup-policy-dialog")).to_be_visible()
+                await expect(menu).to_be_hidden()
+                await page.keyboard.press("Escape")
+                await expect(options).to_be_focused()
+                await options.click()
+                await page.keyboard.press("Tab")
+                await page.keyboard.press("Escape")
+                await expect(menu).to_be_hidden()
+                await expect(options).to_have_attribute("aria-expanded", "false")
+                await options.click()
+                await page.locator("#section-title").click()
+                await expect(menu).to_be_hidden()
+            checks.append("Backup options support keyboard access, viewport bounds, dismissal and dialog focus return")
+            await page.set_viewport_size({"width": 390, "height": 900})
+
+            await options.click()
             assert (await bulk.bounding_box())["height"] >= 44
+            await page.keyboard.press("Escape")
             row_choice = page.get_by_role("combobox", name="Backup status for b-large.sqlite", exact=True)
             medium_details = backup_details("b-large.sqlite")
             assert (await medium_details.bounding_box())["height"] >= 44
@@ -355,6 +397,7 @@ console.log("http://127.0.0.1:"+server.port);
             await backup_dialog.get_by_role("button", name="Close").click()
             await expect(medium_details).to_be_focused()
             await quick("review")
+            await options.click()
             await bulk.click()
             picker = page.get_by_role("dialog", name="Choose databases to backup")
             await expect(picker.get_by_role("checkbox")).to_have_count(1)
@@ -362,11 +405,12 @@ console.log("http://127.0.0.1:"+server.port);
             await expect(candidate).not_to_be_checked()
             await expect(picker.get_by_role("button", name="Back up selected")).to_be_disabled()
             await page.keyboard.press("Escape")
-            await expect(bulk).to_be_focused()
+            await expect(options).to_be_focused()
             assert len(requests) == 4
             records[1]["backup"]["status"] = "old snapshot"
             await page.locator("#refresh").click()
             await page.wait_for_function("!document.querySelector('#refresh').disabled")
+            await options.click()
             await bulk.click()
             await expect(picker.get_by_role("checkbox")).to_have_count(2)
             old = picker.get_by_role("checkbox", name="b-large.sqlite Beta · Outdated")

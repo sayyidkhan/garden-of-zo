@@ -5,6 +5,7 @@ import os
 import re
 import socket
 import sqlite3
+import subprocess
 import time
 import xmlrpc.client
 from pathlib import Path
@@ -31,6 +32,88 @@ def read_json(path, default):
         return default
 
 
+def service_repository(workdir):
+    if not workdir:
+        return None
+    try:
+        directory = Path(workdir).resolve()
+        if not directory.is_relative_to(ROOT) or directory == ROOT:
+            return None
+        def git(*args):
+            return subprocess.run(
+                ["git", "-C", str(directory), *args],
+                capture_output=True, text=True, timeout=2,
+                env={"PATH": os.defpath, "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": "/dev/null"},
+                check=True,
+            ).stdout.strip()
+        project = Path(git("rev-parse", "--show-toplevel")).resolve()
+        if project == ROOT or not project.is_relative_to(ROOT):
+            return None
+        remote = git("config", "--local", "--get", "remote.origin.url")
+        match = re.fullmatch(r"(?:https://github\.com/|git@github\.com:|ssh://git@github\.com/)([\w.-]+)/([\w.-]+?)(?:\.git)?/?", remote)
+        if not match:
+            return None
+        name = match[1] + "/" + match[2]
+        return {"name": name, "url": "https://github.com/" + name}
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return None
+
+
+def service_code_changes(workdir):
+    result = {"codeLocalAt": None, "codeGitAt": None}
+    if not workdir:
+        return result
+    try:
+        directory = Path(workdir).resolve()
+        if directory == ROOT or not directory.is_relative_to(ROOT):
+            return result
+        def git(*args):
+            return subprocess.run(
+                ["git", "-C", str(directory), *args], capture_output=True,
+                timeout=2, check=True,
+                env={"PATH": os.defpath, "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": "/dev/null"},
+            ).stdout
+        project = Path(os.fsdecode(git("rev-parse", "--show-toplevel")).strip()).resolve()
+        if project == ROOT or not project.is_relative_to(ROOT):
+            return result
+        directory = project
+        try:
+            stamp = git("log", "-1", "--format=%ct").strip()
+            if stamp.isdigit() and int(stamp) > 0:
+                result["codeGitAt"] = int(stamp)
+        except subprocess.SubprocessError:
+            pass
+        names = git("ls-files", "-z", "--cached", "--others", "--exclude-standard").split(b"\0")
+        if len(names) > 50000:
+            return result
+        excluded = SKIP | {"_scratch", "_tmp", "_debug", "dist", "build", "outputs", "logs", "backups", ".next", ".wrangler", ".data", ".zo-data", "data", "var", ".pytest_cache", ".mypy_cache", ".ruff_cache"}
+        latest = None
+        deadline = time.monotonic() + 1
+        for raw in names:
+            if time.monotonic() > deadline:
+                return result
+            if not raw:
+                continue
+            relative = Path(os.fsdecode(raw))
+            if relative.is_absolute() or ".." in relative.parts or set(relative.parts) & excluded:
+                continue
+            path = project / relative
+            if path.is_symlink() or not path.resolve().is_relative_to(project):
+                continue
+            if path.suffix.lower() in {".db", ".sqlite", ".sqlite3", ".duckdb", ".db-wal", ".db-shm", ".sqlite-wal", ".sqlite-shm", ".log", ".zip", ".pyc"} or ".local." in path.name or path.name.startswith(".env"):
+                continue
+            try:
+                if path.is_file():
+                    stamp = path.stat().st_mtime
+                    latest = max(latest or 0, stamp)
+            except FileNotFoundError:
+                continue
+        result["codeLocalAt"] = latest
+    except (OSError, ValueError, subprocess.SubprocessError):
+        pass
+    return result
+
+
 def service_inventory():
     config = configparser.ConfigParser(interpolation=None)
     if not config.read(SUPERVISOR):
@@ -48,6 +131,7 @@ def service_inventory():
         issues.append("Supervisor process status unavailable; service state is unknown.")
     metadata = {s["name"]: s for s in read_json("/__substrate/runtime_config.json", {}).get("services", [])}
     services = []
+    code_changes = {}
     for section in config.sections():
         if not section.startswith("program:"):
             continue
@@ -66,12 +150,17 @@ def service_inventory():
             ports.add(int(value))
         if meta.get("port"):
             ports.add(int(meta["port"]))
+        workdir = setting.get("directory", meta.get("workdir", ""))
+        if workdir not in code_changes:
+            code_changes[workdir] = service_code_changes(workdir)
         services.append({
             "id": "service:" + name, "name": name,
             "workdir": setting.get("directory", meta.get("workdir", "")),
+            "repository": service_repository(setting.get("directory", meta.get("workdir", ""))),
             "status": state.get("statename", "UNKNOWN").lower(),
             "pid": state.get("pid") or None,
             "startedAt": state.get("start") or None,
+            **code_changes[workdir],
             "enabled": setting.getboolean("autostart", fallback=True),
             "ports": sorted(p for p in ports if p > 0),
             "source": str(SUPERVISOR),

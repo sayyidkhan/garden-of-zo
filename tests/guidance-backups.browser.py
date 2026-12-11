@@ -52,7 +52,14 @@ console.log('http://127.0.0.1:'+server.port);
                 await expect(page.locator('#rows')).to_contain_text('Workspace guidance backup')
                 await expect(page.locator('#rows')).to_contain_text('Checked — no changes')
                 await expect(page.locator('#rows')).to_contain_text('Saved to Drive')
-                await expect(page.get_by_role('button', name='Back up now', exact=True)).to_be_enabled()
+                options = page.get_by_role('button', name='Backup options', exact=True)
+                await expect(page.locator('#backup-files-now')).to_be_hidden()
+                await options.click()
+                await expect(page.locator('#backup-files-now')).to_be_enabled()
+                bounds = await page.locator('#backup-options').bounding_box()
+                assert abs(bounds['height'] - 104) < 1
+                refresh_box, options_box = await page.locator('#refresh').bounding_box(), await options.bounding_box()
+                assert abs(refresh_box['y'] - options_box['y']) < 1
                 policy_button = page.get_by_role('button', name='Backup policy', exact=True)
                 await policy_button.click()
                 policy = page.get_by_role('dialog', name='File backup policy', exact=True)
@@ -64,7 +71,7 @@ console.log('http://127.0.0.1:'+server.port);
                 await expect(policy).to_contain_text('garden_of_zo/file_backups/workspace_guidance/')
                 assert await policy.evaluate('e => e.scrollWidth <= e.clientWidth + 1')
                 await page.keyboard.press('Escape')
-                await expect(policy_button).to_be_focused()
+                await expect(options).to_be_focused()
                 assert not calls, calls
 
                 await expect(page.locator('#rows [data-label="Schedule"]')).to_have_text(row['schedule'])
@@ -107,12 +114,13 @@ console.log('http://127.0.0.1:'+server.port);
                 assert not calls, calls
                 assert await page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1')
                 await page.screenshot(path=root / '_scratch' / ('guidance-backups-' + str(width) + '.png'), full_page=True)
+            await options.click()
             await page.get_by_role('button', name='Back up now', exact=True).click()
-            await expect(page.get_by_role('button', name='Backing up…', exact=True)).to_be_disabled()
+            await expect(page.locator('#backup-files-now')).to_be_disabled()
             await expect(page.get_by_role('button', name='Check backup now', exact=True)).to_be_disabled()
             await expect(page.locator('[data-guidance-feedback]')).to_contain_text('saved to Google Drive', timeout=10000)
             assert calls == ['POST', 'GET'], calls
-            await expect(page.get_by_role('button', name='Back up now', exact=True)).to_be_enabled()
+            await expect(page.locator('#backup-files-now')).to_be_enabled()
             await page.get_by_role('button', name='Check backup now', exact=True).click()
             await expect(page.locator('[data-guidance-feedback]')).to_contain_text('saved to Google Drive', timeout=10000)
             assert calls == ['POST', 'GET', 'POST', 'GET'], calls
@@ -125,10 +133,11 @@ console.log('http://127.0.0.1:'+server.port);
             await expect(page.locator('#rows')).to_contain_text('local ZIP is kept')
             await expect(page.get_by_role('link', name='Open ZIP in Drive')).to_have_count(0)
             await page.route('**/operations/api/guidance-backup', lambda route: route.fulfill(status=405, content_type='text/plain', body='Method not allowed'))
+            await options.click()
             await page.get_by_role('button', name='Back up now', exact=True).click()
             await expect(page.locator('[data-guidance-feedback]')).to_contain_text('HTTP 405')
             await expect(page.locator('[data-guidance-feedback]')).not_to_contain_text('Unexpected token')
-            await expect(page.get_by_role('button', name='Back up now', exact=True)).to_be_enabled()
+            await expect(page.locator('#backup-files-now')).to_be_enabled()
             assert not errors, errors
             await browser.close()
             print(json.dumps({'checks': ['1440/390/320px layouts', 'Last check distinct from saved time', 'Verified Drive link', 'Async check action with protected header', 'Failure hides unverified link'], 'pageErrors': errors}))

@@ -40,7 +40,7 @@ const sortChoices = {
   fileBackups: [["name_asc", "Name A–Z"], ["status", "Status"]],
   apps: [["name_asc", "Name A–Z"], ["name_desc", "Name Z–A"], ["access", "Access"], ["status", "Process state"]],
   agents: [["name_asc", "Name A–Z"], ["name_desc", "Name Z–A"], ["status", "Process state"], ["runtime", "Runtime"]],
-  services: [["name_asc", "Name A–Z"], ["name_desc", "Name Z–A"], ["status", "Process state"], ["mapping", "Mapping"]],
+  services: [["name_asc", "Name A–Z"], ["name_desc", "Name Z–A"], ["status", "Process state"], ["repository", "Git repository"]],
   workflows: [["name_asc", "Name A–Z"], ["name_desc", "Name Z–A"], ["last_desc", "Last run: newest"], ["last_asc", "Last run: oldest"], ["status", "Status"]],
   databases: [["name_asc", "Name A–Z"], ["name_desc", "Name Z–A"], ["size_desc", "Size: largest"], ["size_asc", "Size: smallest"], ["owner", "Owner A–Z"]],
   issues: [["severity", "Severity"], ["name_asc", "Finding A–Z"], ["name_desc", "Finding Z–A"]]
@@ -1107,6 +1107,51 @@ function renderBackupSchedule(loadSettings = false) {
   }
   failures.hidden = !failures.childElementCount;
 }
+const backupOptions = $("#backup-options");
+const backupOptionsTrigger = $("#open-backup-options");
+let backupOptionsDialog;
+function closeBackupOptions() { if (backupOptions.matches(":popover-open")) backupOptions.hidePopover(); }
+function positionBackupOptions() {
+  const rect = backupOptionsTrigger.getBoundingClientRect();
+  const width = Math.min(220, innerWidth - 24);
+  backupOptions.style.width = width + "px";
+  backupOptions.style.left = Math.max(12, Math.min(rect.right - width, innerWidth - width - 12)) + "px";
+  const count = backupOptions.querySelectorAll("button:not([hidden])").length;
+  const height = Math.min(12 + count * 46, innerHeight - 24);
+  backupOptions.style.top = (rect.bottom + height + 20 <= innerHeight ? rect.bottom + 8 : Math.max(12, rect.top - height - 8)) + "px";
+}
+backupOptions.addEventListener("beforetoggle", event => { if (event.newState === "open") positionBackupOptions(); });
+backupOptions.addEventListener("toggle", () => backupOptionsTrigger.setAttribute("aria-expanded", String(backupOptions.matches(":popover-open"))));
+backupOptions.addEventListener("click", event => {
+  const button = event.target.closest("button");
+  if (!button || button.disabled) return;
+  backupOptionsDialog = button.getAttribute("aria-controls");
+  closeBackupOptions();
+}, true);
+backupOptionsTrigger.addEventListener("keydown", event => {
+  if (!["ArrowDown", "ArrowUp"].includes(event.key)) return;
+  event.preventDefault();
+  if (!backupOptions.matches(":popover-open")) backupOptions.showPopover();
+  const buttons = [...backupOptions.querySelectorAll("button:not([hidden]):not(:disabled)")];
+  buttons[event.key === "ArrowUp" ? buttons.length - 1 : 0]?.focus();
+});
+backupOptions.addEventListener("keydown", event => {
+  if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
+  event.preventDefault();
+  const buttons = [...backupOptions.querySelectorAll("button:not([hidden]):not(:disabled)")];
+  const index = buttons.indexOf(document.activeElement);
+  const next = event.key === "Home" ? 0 : event.key === "End" ? buttons.length - 1 : (index + (event.key === "ArrowDown" ? 1 : -1) + buttons.length) % buttons.length;
+  buttons[next]?.focus();
+});
+for (const id of ["backup-selection-dialog", "backup-policy-dialog", "backup-schedule-dialog", "file-backup-policy-dialog"]) {
+  $("#" + id).addEventListener("close", () => {
+    if (backupOptionsDialog !== id) return;
+    backupOptionsDialog = undefined;
+    if (!backupOptionsTrigger.hidden) backupOptionsTrigger.focus({ preventScroll: true });
+  });
+}
+addEventListener("resize", closeBackupOptions);
+addEventListener("scroll", () => { if (backupOptions.matches(":popover-open")) positionBackupOptions(); }, true);
 $("#open-backup-policy").addEventListener("click", () => {
   if (current === "fileBackups") {
     const row = snapshot?.fileBackups?.[0];
@@ -1135,7 +1180,6 @@ $("#open-backup-policy").addEventListener("click", () => {
   $("#backup-policy-dialog").scrollTop = 0;
 });
 $("#close-file-backup-policy").addEventListener("click", () => $("#file-backup-policy-dialog").close());
-$("#file-backup-policy-dialog").addEventListener("close", () => $("#open-backup-policy").focus({ preventScroll: true }));
 $("#close-backup-policy").addEventListener("click", () => $("#backup-policy-dialog").close());
 $("#open-backup-schedule").addEventListener("click", () => {
   if (savingBackupSchedule) return;
@@ -1195,12 +1239,8 @@ function backupUpdateControls() {
     button.disabled = updatingBackups || savingBackupPreference || deletingBackupCopy;
     const busy = updatingBackups && !updatingBackupId;
     const label = busy ? "Backing up…" : "Choose databases to backup…";
-    const desktopLabel = button.querySelector(".desktop-action-label");
-    if (desktopLabel) {
-      desktopLabel.textContent = label;
-      button.querySelector(".mobile-action-label").textContent = busy ? "Backing up…" : "Back up databases";
-      button.setAttribute("aria-label", label);
-    } else button.textContent = label;
+    button.textContent = !busy && button.id === "open-backup-selection" ? "Back up databases" : label;
+    button.setAttribute("aria-busy", String(busy));
   }
   for (const feedback of root.querySelectorAll("[data-backup-feedback]")) feedback.textContent = backupUpdateMessage;
 }
@@ -1510,11 +1550,23 @@ async function checkGuidanceBackup() {
   } catch (error) { guidanceMessage = error.message; }
   finally { checkingGuidance = false; render(); }
 }
+const serviceUptimeSeconds = row => {
+  const observed = Date.parse(snapshot?.observedAt);
+  return row.status === "running" && row.startedAt > 0 && Number.isFinite(observed) && row.startedAt * 1000 <= observed
+    ? Math.floor(observed / 1000 - row.startedAt) : null;
+};
+const serviceUptime = row => {
+  const seconds = serviceUptimeSeconds(row);
+  if (seconds === null) return "—";
+  const minutes = Math.floor(seconds / 60), hours = Math.floor(minutes / 60), days = Math.floor(hours / 24);
+  return days ? days + "d " + hours % 24 + "h" : hours ? hours + "h " + minutes % 60 + "m" : minutes ? minutes + "m" : "<1m";
+};
+const serviceCodeDate = value => value > 0 && Number.isFinite(value) ? when(value) + " SGT" : "—";
 const definitions = {
   fileBackups: ["Backup", "Status", "Schedule", "Last checked", "Last saved", "Size", "Copies"],
   apps: ["App / destination", "Access", "Process state", "Service"],
   agents: ["Agent", "Role / runtime", "Process observation", "Registry state"],
-  services: ["Service", "Process state", "Working directory", "Inventory mapping"],
+  services: ["Service", "Category", "Sub-category", "Process state", "Service Uptime", "Latest Code Change (Local)", "Latest Code Change (Git)", "Working directory", "Git repository"],
   workflows: ["Projects", "Category", "Sub-category", "Owner", "Runs via", "Trigger", "Status", "zo-workflows sync", "Last run evidence"],
   databases: ["Database", "Purpose", "Size + WAL"],
   issues: ["Severity", "Finding", "Entity"]
@@ -1528,7 +1580,7 @@ const columnDefinitions = {
   fileBackups: [nameField("Backup"), field("status", "Status", row => row.status), field("schedule", "Schedule", row => row.schedule || "Not recorded"), field("checkedAt", "Last checked", row => when(row.checkedAt)), field("savedAt", "Last saved", row => when(row.savedAt)), field("size", "Size", row => row.savedAt ? row.bytes : null, { numeric: true, format: value => guidanceFileSize(Number(value)) }), field("copies", "Copies", row => row.copies || 0, { numeric: true })],
   apps: [nameField("Name"), ...labelFields, field("access", "Access", row => row.access), field("status", "Process state", row => row.status)],
   agents: [nameField("Name"), ...labelFields, field("runtime", "Runtime", row => row.runtime), field("status", "Process state", row => row.status), field("enabled", "Registry state", row => row.enabled ? "Enabled" : "Disabled")],
-  services: [nameField("Service"), field("status", "Process state", row => row.status), field("workdir", "Working directory", row => row.workdir), field("mapped", "Inventory mapping", row => row.mapped ? "Linked" : "Unmapped")],
+  services: [nameField("Service"), ...labelFields, field("status", "Process state", row => row.status), field("uptime", "Service Uptime", serviceUptime, { numeric: true, sortValue: serviceUptimeSeconds }), field("codeLocalAt", "Latest Code Change (Local)", row => serviceCodeDate(row.codeLocalAt), { numeric: true, date: true, sortValue: row => row.codeLocalAt || null }), field("codeGitAt", "Latest Code Change (Git)", row => serviceCodeDate(row.codeGitAt), { numeric: true, date: true, sortValue: row => row.codeGitAt || null }), field("workdir", "Working directory", row => row.workdir), field("repository", "Git repository", row => row.repository?.name || "—")],
   workflows: [nameField("Projects"), ...labelFields, field("owner", "Owner", ownerName), field("runsVia", "Runs via", workflowRunsVia), field("trigger", "Trigger", row => row.trigger), field("status", "Status", row => workflowStatusLabel(row.status)), field("indexSync", "zo-workflows sync", workflowIndexSyncLabel),
     field("lastRun", "Last run evidence", workflowRunText, { numeric: true, date: true, sortValue: row => workflowRunEvidence(row).date })],
   databases: [field("name", "Database", displayName), field("owner", "Owner", ownerName), field("component", "Used by", databaseUsedBy), ...labelFields, field("size", "Size + WAL", row => row.bytes + row.walBytes, { numeric: true, format: value => bytes(Number(value)) }),
@@ -1550,9 +1602,9 @@ columnDefinitions.databases.push(field("lastBackup", "Last backup", row => row.b
 columnDefinitions.databases.push(field("backedUpBy", "Backed up by", row => row.backedUpBy || "Not confirmed"));
 columnDefinitions.databases.push(field("backupCount", "Backup copies", row => (row.backupCopies || []).filter(copy => copy.retentionKind !== "retained").length, { numeric: true, format: value => value + (Number(value) === 1 ? " copy" : " copies"), relatedKeys: ["backupCount"] }));
 columnDefinitions.workflows.push(field("type", "Workflow type", row => row.type));
-for (const section of ["services", "issues"]) columnDefinitions[section].push(...labelFields.map(column => section !== "issues" ? column : {
+columnDefinitions.issues.push(...labelFields.map(column => ({
   ...column, values: row => row.affected ? [...new Set(row.affected.map(entity).filter(Boolean).map(column.value))] : [column.value(row)]
-}));
+})));
 const seededLabels = new Set();
 function migrateFilters() {
   if (!snapshot) return;
@@ -1657,7 +1709,7 @@ function options() {
     current === "workflows" ? [["type", "Type", rows.map(r => r.type)], ["status", "State", rows.map(r => r.status)]] :
     current === "apps" ? [["access", "Access", rows.map(r => r.access)], ["status", "Process", rows.map(r => r.status)]] :
     current === "agents" ? [["status", "Process", rows.map(r => r.status)], ["runtime", "Runtime", rows.map(r => r.runtime)]] :
-    current === "services" ? [["status", "Process", rows.map(r => r.status)], ["mapped", "Mapping", ["linked", "unmapped"]]] :
+    current === "services" ? [["status", "Process", rows.map(r => r.status)], ["repository", "Git repository", rows.map(r => r.repository?.name || "—")]] :
     current === "fileBackups" ? [["status", "Status", rows.map(r => r.status)]] :
     [["severity", "Severity", rows.map(r => r.severity)]];
   $("#filter").innerHTML = option("", "All records") + groups.map(([field, label, values]) =>
@@ -1678,6 +1730,7 @@ function matchesFilter(row, value) {
   const cut = value.indexOf(":");
   const field = value.slice(0, cut), expected = value.slice(cut + 1);
   if (field === "mapped") return (row.mapped ? "linked" : "unmapped") === expected;
+  if (field === "repository") return (row.repository?.name || "—") === expected;
   return String(field === "backup" ? row.backup?.status : row[field]) === expected;
 }
 function sortRows(rows) {
@@ -1693,6 +1746,7 @@ function sortRows(rows) {
     else if (order === "last_desc" || order === "last_asc") result = !lastAt(a) ? 1 : !lastAt(b) ? -1 : order === "last_desc" ? lastAt(b) - lastAt(a) : lastAt(a) - lastAt(b);
     else if (order === "severity") result = ({ error: 0, warning: 1, info: 2 }[a.severity] ?? 3) - ({ error: 0, warning: 1, info: 2 }[b.severity] ?? 3);
     else if (order === "mapping") result = Number(a.mapped) - Number(b.mapped);
+    else if (order === "repository") result = text(a.repository?.name, b.repository?.name);
     else if (order === "owner") result = text(ownerName(a), ownerName(b));
     else if (order === "backup") result = text(a.backup?.status, b.backup?.status);
     else if (order === "access" || order === "status" || order === "runtime") result = text(a[order], b[order]);
@@ -1731,6 +1785,8 @@ function render() {
   $("#section-title").textContent = sections[current];
   $("#open-backup-selection").hidden = current !== "databases";
   $("#open-backup-schedule").hidden = current !== "databases";
+  backupOptionsTrigger.hidden = !["databases", "fileBackups"].includes(current);
+  if (backupOptionsTrigger.hidden) closeBackupOptions();
   const fileBackupRunning = checkingGuidance || snapshot.fileBackups?.some(row => row.running);
   $("#backup-files-now").hidden = current !== "fileBackups";
   $("#backup-files-now").disabled = Boolean(fileBackupRunning);
@@ -1738,12 +1794,15 @@ function render() {
 
   $("#open-backup-policy").hidden = !["databases", "fileBackups"].includes(current);
   $("#open-backup-policy").setAttribute("aria-controls", current === "fileBackups" ? "file-backup-policy-dialog" : "backup-policy-dialog");
+  backupOptions.style.setProperty("--backup-option-count", String(backupOptions.querySelectorAll("button:not([hidden])").length || 3));
   if ($("#backup-schedule-dialog").open) renderBackupSchedule();
   const realms = current === "apps" || current === "agents";
   $("table").classList.toggle("realm-table", realms);
   $("table").classList.toggle("database-table", current === "databases");
   $("table").classList.toggle("workflow-table", current === "workflows");
   root.classList.toggle("is-database-view", current === "databases");
+  root.classList.toggle("has-backup-options", ["databases", "fileBackups"].includes(current));
+  root.classList.toggle("has-compact-refresh", ["databases", "workflows", "fileBackups"].includes(current));
   $("#head").hidden = realms || current === "issues";
   $("table").classList.toggle("findings-table", current === "issues");
   $("#notice").hidden = !snapshot.collectionError && (current === "issues" || !snapshot.issues.length);
@@ -1820,7 +1879,7 @@ function render() {
     }
     let cells;
     if (current === "fileBackups") cells = guidanceCells(row);
-    if (current === "services") cells = [link(row.id) + projectLabel(row) + "<small>" + (row.pid ? "PID " + row.pid : "No observed PID") + "</small>", status(row.status), "<small>" + escape(row.workdir) + "</small>", row.mapped ? "Linked" : status("unmapped")];
+    if (current === "services") cells = [link(row.id) + "<small>" + (row.pid ? "PID " + row.pid : "No observed PID") + "</small>", escape(categoryValue(row)), escape(roleValue(row)), status(row.status), '<span title="Time running at the latest observation; resets after restart">' + escape(serviceUptime(row)) + '</span>', '<span title="Latest modification time of eligible tracked and non-ignored project files; copies and checkouts can change file times">' + escape(serviceCodeDate(row.codeLocalAt)) + '</span>', '<span title="Latest commit on the local checkout’s HEAD; GitHub publication and deployed code are not verified">' + escape(serviceCodeDate(row.codeGitAt)) + '</span>', "<small>" + escape(row.workdir) + "</small>", row.repository ? '<a href="' + escape(row.repository.url) + '" target="_blank" rel="noopener noreferrer">' + escape(row.repository.name) + ' ↗</a>' : "—"];
     if (current === "issues") return '<tr><td colspan="3" class="finding-cell">' + findingDetails(row) + '</td></tr>';
     return "<tr>" + cells.map((cell, i) => '<td data-label="' + escape(definitions[current][i]) + '">' + cell + "</td>").join("") + "</tr>";
   }).join("");
@@ -1888,7 +1947,9 @@ async function refresh(fresh = false) {
   if (busy) return;
   busy = true;
   $("#refresh").disabled = true;
-  $("#refresh").textContent = "Refreshing…";
+  $("#refresh span").textContent = "Refreshing…";
+  $("#refresh").setAttribute("aria-label", "Refreshing inventory");
+  $("#refresh").setAttribute("aria-busy", "true");
   try {
     const response = await fetch("/operations/api/inventory" + (fresh ? "?fresh=1" : ""), { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(45000) });
     if (!response.ok) throw new Error("Inventory request failed (" + response.status + ").");
@@ -1917,7 +1978,7 @@ async function refresh(fresh = false) {
     $("#notice").hidden = false;    updateHome(true);
     $("#notice").textContent = error.message + (snapshot ? " Showing the previous observation." : " No inventory is available yet.");
     $("#inventory-stale").hidden = !snapshot;
-  } finally { busy = false; $("#refresh").disabled = false; $("#refresh").textContent = "Refresh"; }
+  } finally { busy = false; $("#refresh").disabled = false; $("#refresh span").textContent = "Refresh"; $("#refresh").setAttribute("aria-label", "Refresh"); $("#refresh").setAttribute("aria-busy", "false"); }
 }
 root.addEventListener("toggle", event => {
   const textKey = event.target.dataset?.databaseText;

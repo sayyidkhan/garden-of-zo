@@ -18,6 +18,15 @@ export function renderInventoryFilters() {
     <div class="inventory-filter-field"><label for="sort">Sort by</label><select id="sort" aria-label="Sort records"></select></div>`;
 }
 
+function renderGroupingControls(kind: "database" | "workflow") {
+  const database = kind === "database";
+  const toggle = `<button type="button" class="database-group-link" id="${kind}-groups-toggle"${database ? ' data-database-groups-action="collapse"' : ""}>Collapse all</button>`;
+  return `<div class="inventory-grouping${database ? ' database-view-actions' : ''}"${database ? '' : ' id="workflow-tools" hidden'}>
+      <label class="inventory-grouping-label"><select id="${kind}-order" aria-label="${database ? 'Database' : 'Workflow'} grouping"><option value="grouped">Group by owner</option><option value="all">Across projects</option></select></label>
+      ${database ? `<div id="database-group-controls" aria-label="Database groups" hidden>${toggle}</div>` : toggle}
+    </div>`;
+}
+
 export function renderInventory(cards = "") {
   const style = readFileSync(new URL("./list.css", import.meta.url), "utf8");
   return `<div id="inventory">
@@ -26,7 +35,10 @@ export function renderInventory(cards = "") {
     <div id="summary" hidden></div>
     <nav class="directory-tabs tabs" id="tabs" aria-label="Inventory sections"></nav>
     <div class="directory-results">
-      <div class="inventory-result-heading"><div><h3 class="directory-title" id="section-title">Apps</h3><p class="directory-count" id="caption" aria-live="polite"></p></div><div class="inventory-actions"><span class="badge" id="inventory-stale" role="status" hidden>Older data</span><button class="button" id="refresh">Refresh</button><button class="button" type="button" id="open-backup-selection" aria-label="Choose databases to backup…" data-update-backups aria-haspopup="dialog" aria-controls="backup-selection-dialog" hidden><span class="desktop-action-label">Choose databases to backup…</span><span class="mobile-action-label" aria-hidden="true">Back up databases</span></button><button class="button" type="button" id="open-backup-schedule" aria-label="Backup schedule" hidden><span class="desktop-action-label">Backup schedule</span><span class="mobile-action-label" aria-hidden="true">Schedule</span></button><button class="button" type="button" id="backup-files-now" data-guidance-backup hidden>Back up now</button><button class="button" type="button" id="open-backup-policy" aria-label="Backup policy" aria-haspopup="dialog" aria-controls="backup-policy-dialog" hidden><span class="desktop-action-label">Backup policy</span><span class="mobile-action-label" aria-hidden="true">Policy</span></button></div></div>
+      <div class="inventory-result-heading">
+        <div class="inventory-title-block"><div><h3 class="directory-title" id="section-title">Apps</h3><p class="directory-count" id="caption" aria-live="polite"></p></div><div class="inventory-observation-actions"><span class="badge" id="inventory-stale" role="status" hidden>Older data</span><button class="button" id="refresh" type="button" aria-label="Refresh" title="Refresh inventory"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1.01 6.74 2.76L21 8"/><path d="M21 3v5h-5"/></svg><span>Refresh</span></button><button class="button" type="button" id="open-backup-options" aria-label="Backup options" aria-expanded="false" aria-controls="backup-options" popovertarget="backup-options" title="Backup options" hidden><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="19" cy="12" r="1.7"/></svg></button></div></div>
+      </div>
+      <div id="backup-options" popover="auto" aria-label="Backup options"><button class="button" type="button" id="backup-files-now" data-guidance-backup hidden>Back up now</button><button class="button" type="button" id="open-backup-selection" aria-label="Back up databases" data-update-backups aria-haspopup="dialog" aria-controls="backup-selection-dialog" hidden>Back up databases</button><button class="button" type="button" id="open-backup-schedule" aria-label="Backup schedule" aria-haspopup="dialog" aria-controls="backup-schedule-dialog" hidden>Backup schedule</button><button class="button" type="button" id="open-backup-policy" aria-label="Backup policy" aria-haspopup="dialog" aria-controls="backup-policy-dialog" hidden>Backup policy</button></div>
       <div class="directory-options" hidden>${renderInventoryFilters()}</div>
     </div>
     <p data-backup-feedback role="status" aria-live="polite"></p>
@@ -36,12 +48,9 @@ export function renderInventory(cards = "") {
     <div id="database-tools" hidden>
       <div class="database-quick-filters" role="group" aria-label="Quick database filters">${databaseQuickFilters.map(([key, label]) =>
         `<button type="button" data-db-quick="${key}" aria-pressed="${!key}">${label} <span></span></button>`).join("")}</div>
-      <div class="database-view-actions"><label class="database-order-label"><span>View</span><select id="database-order" aria-label="Database grouping"><option value="grouped">Group by owner</option><option value="all">Across projects</option></select></label><div id="database-group-controls" aria-label="Database groups" hidden><button type="button" class="database-group-link" id="database-groups-toggle" data-database-groups-action="collapse">Collapse all</button></div></div>
+      ${renderGroupingControls("database")}
     </div>
-    <div id="workflow-tools" hidden>
-      <label class="database-order-label"><span>View</span><select id="workflow-order" aria-label="Workflow grouping"><option value="grouped">Group by owner</option><option value="all">Across projects</option></select></label>
-      <button type="button" class="database-group-link" id="workflow-groups-toggle">Collapse all</button>
-    </div>
+    ${renderGroupingControls("workflow")}
     <p id="workflow-index-note" hidden><strong id="workflow-sync-summary" role="status" aria-live="polite"></strong><br>Compare workflow identity, triggers and captured schedules with the local <a href="https://github.com/sayyidkhan/zo-workflows/blob/main/index.yaml" target="_blank" rel="noopener noreferrer">zo-workflows index</a>. Prompts and schedules are captured; provider restore checks are still pending.</p>
     <div class="column-summary" data-columns-summary hidden role="status"></div>
     <div class="table-wrap"><table aria-label="Inventory records"><thead id="head"></thead><tbody id="rows"></tbody></table></div>
