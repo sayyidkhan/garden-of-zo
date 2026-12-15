@@ -53,6 +53,15 @@ console.log('http://127.0.0.1:'+server.port);
                    for key in ["alpha", "beta"]],
         "coverage": {"automations": {"status": "snapshot"}},
     }
+    data["services"] = [
+        {"id": "service:" + key, "name": label, "status": "running", "pid": 123,
+         "workdir": "/private/" + key, "startedAt": "2026-12-07T04:00:00Z",
+         "codeLocalAt": 1796601600, "codeGitAt": 1796601600,
+         **({"ownership": {"category": category, "subcategory": "PLATFORM"}} if category else {}),
+         "repository": {"name": "example/" + key, "url": "https://github.com/example/" + key}}
+        for key, label, category in [("zulu", "Zulu service", "PAL"), ("alpha", "Alpha service", "PAL"),
+                                     ("garden", "Garden service", "GOZ"), ("unknown", "Unmapped service", None)]
+    ]
     try:
         async with async_playwright() as pw:
             browser = await pw.chromium.launch()
@@ -172,17 +181,23 @@ console.log('http://127.0.0.1:'+server.port);
                 if width < 600:
                     assert (await alpha.locator("[data-workflow-group-toggle]").bounding_box())["height"] >= 44
                     heading = alpha.locator("th")
-                    assert await heading.evaluate("e => getComputedStyle(e).borderTopWidth") == "2px"
-                    assert await heading.evaluate("e => getComputedStyle(e).padding") == "8px 12px 12px"
+                    assert await heading.evaluate("e => getComputedStyle(e).borderTopWidth") == "1px"
+                    assert await heading.evaluate("e => getComputedStyle(e).padding") == "10px 12px"
                     assert await alpha.locator(".workflow-owner").evaluate("e => getComputedStyle(e).fontSize") == "17px"
                     assert await alpha.locator(".database-group-count").evaluate("e => getComputedStyle(e).borderTopWidth") == "1px"
+                    assert await alpha.locator(".database-group-total").evaluate("e => getComputedStyle(e).flexDirection") == "row"
                     owner_box = await alpha.locator(".workflow-owner").bounding_box()
                     collapse_box = await alpha.locator("[data-workflow-group-toggle]").bounding_box()
                     legend_box = await alpha.locator(".database-ownership").bounding_box()
                     count_box = await alpha.locator(".database-group-count").bounding_box()
-                    assert abs(owner_box["y"] - collapse_box["y"]) < 2
+                    assert abs(owner_box["x"] - legend_box["x"]) < 2
                     assert legend_box["y"] >= owner_box["y"] + owner_box["height"]
-                    assert count_box["y"] >= legend_box["y"] + legend_box["height"]
+                    assert owner_box["x"] + owner_box["width"] <= count_box["x"]
+                    assert abs(count_box["y"] + count_box["height"] / 2 - collapse_box["y"] - collapse_box["height"] / 2) < 2
+                    assert count_box["x"] + count_box["width"] <= collapse_box["x"]
+                    assert collapse_box["width"] == 44
+                    assert (await heading.bounding_box())["height"] <= 95
+                    await expect(alpha.locator("[data-workflow-group-toggle]")).to_have_attribute("aria-label", "Collapse Alpha owner workflows")
             await page.locator("#workflow-order").select_option("all")
             assert "wfOrder=all" in page.url
             await page.reload()
@@ -231,6 +246,69 @@ console.log('http://127.0.0.1:'+server.port);
                 saved = quote(json.dumps({"filters": {"status": [old_status]}}))
                 await page.goto(url + "/#list?tab=workflows&wfOrder=all&columns=" + saved)
                 await expect(records).to_have_count(count)
+            rows[3]["ownership"] = {"category": "SYSTEM", "subcategory": "RUNTIME", "status": "confirmed"}
+            rows[4].pop("ownership")
+            await page.goto(url + "/#list?tab=workflows&wfOrder=category")
+            await page.reload()
+            await expect(page.locator("#workflow-order")).to_have_value("category")
+            await expect(groups).to_have_count(3)
+            assert await groups.locator(".workflow-owner").all_text_contents() == ["Ownership pending", "PAL", "SYSTEM"]
+            await expect(page.locator('.workflow-record td[data-label="Owner"]')).to_have_count(5)
+            await expect(groups.first.locator("th")).to_have_attribute("colspan", "9")
+            pal = page.locator('[data-workflow-group="category:PAL"]')
+            await expect(pal).to_contain_text("3 workflows")
+            await expect(pal.locator(".database-ownership")).to_have_count(0)
+            await pal.locator("[data-workflow-group-toggle]").click()
+            await expect(page.locator(".workflow-record:visible")).to_have_count(2)
+            await page.locator("#refresh").click()
+            await expect(page.locator(".workflow-record:visible")).to_have_count(2)
+            await page.locator("#workflow-order").select_option("grouped")
+            await expect(page.locator('.workflow-record td[data-label="Owner"]')).to_have_count(0)
+            await page.locator("#workflow-order").select_option("category")
+            await expect(page.locator(".workflow-record:visible")).to_have_count(2)
+            await page.locator("#search").fill("Zulu project")
+            await expect(groups).to_have_count(1)
+            await expect(pal).to_contain_text("1 workflow")
+            await expect(page.locator(".workflow-record:visible")).to_have_count(0)
+            await page.locator("#workflow-groups-toggle").click()
+            await expect(page.locator(".workflow-record:visible")).to_have_count(1)
+            assert "wfOrder=category" in page.url
+            await page.reload()
+            await expect(page.locator("#workflow-order")).to_have_value("category")
+            await expect(page.locator("#search")).to_have_value("Zulu project")
+            await expect(records).to_have_count(1)
+            await page.locator("#search").fill("")
+            await expect(records).to_have_count(5)
+            await page.locator("#workflow-groups-toggle").click()
+            await expect(page.locator(".workflow-record:visible")).to_have_count(0)
+            await page.locator("#workflow-groups-toggle").click()
+            await expect(page.locator(".workflow-record:visible")).to_have_count(5)
+            await page.locator('#head [data-column-key="owner"]').click()
+            await page.locator("#column-menu [data-none]").click()
+            await page.locator("#column-menu").get_by_role("checkbox", name="Alpha owner", exact=False).check()
+            await page.locator("#column-menu [data-apply]").click()
+            await expect(groups).to_have_count(1)
+            await expect(pal).to_contain_text("2 workflows")
+            await page.goto(url + "/#list?tab=workflows&wfOrder=category")
+            await expect(groups).to_have_count(3)
+            for width in [320, 390, 1440]:
+                await page.set_viewport_size({"width": width, "height": 1000})
+                assert await page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+                await expect(page.locator("#workflow-order")).to_be_visible()
+                assert (await pal.locator("[data-workflow-group-toggle]").bounding_box())["height"] >= 44
+                if width < 600:
+                    for group in await groups.all():
+                        boxes = [await group.locator(selector).bounding_box() for selector in
+                                 [".workflow-owner", ".database-group-count", "[data-workflow-group-toggle]"]]
+                        centers = [box["y"] + box["height"] / 2 for box in boxes]
+                        assert max(centers) - min(centers) < 2
+                await page.screenshot(path=str(root / "_scratch" / f"workflow-category-{width}.png"), full_page=True)
+            await page.locator("#search").fill("no matching workflow")
+            await expect(groups).to_have_count(0)
+            await expect(page.locator("#workflow-groups-toggle")).to_be_disabled()
+            await expect(page.locator("#rows")).to_contain_text("No matching records")
+            rows[3]["ownership"] = ownership
+            rows[4]["ownership"] = ownership
             durik = {"id": "workflow:security-review", "name": "Security Review", "owner": "agent:durik",
                      "type": "registered", "trigger": "on demand", "status": "on-demand", "runsVia": "On demand",
                      "declaredStatus": "registered-not-active", "ownership": ownership,
@@ -297,6 +375,70 @@ console.log('http://127.0.0.1:'+server.port);
             for width in [320, 390, 1440]:
                 await page.set_viewport_size({"width": width, "height": 1000})
                 assert await page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+            await page.goto(url + "/#list?tab=services")
+            service_groups = page.locator("[data-service-group]")
+            service_records = page.locator(".service-record")
+            await expect(page.locator("#service-order")).to_have_value("all")
+            await expect(service_records).to_have_count(4)
+            await expect(service_groups).to_have_count(0)
+            await expect(page.locator("#service-groups-toggle")).to_be_hidden()
+            await page.locator("#service-order").select_option("category")
+            await expect(service_groups).to_have_count(3)
+            assert await service_groups.locator(".workflow-owner").all_text_contents() == ["GOZ", "Ownership pending", "PAL"]
+            await expect(service_records.first.locator("td")).to_have_count(9)
+            await expect(service_groups.first.locator("th")).to_have_attribute("colspan", "9")
+            service_pal = page.locator('[data-service-group="PAL"]')
+            await expect(service_pal).to_contain_text("2 services")
+            assert await service_records.locator('td[data-label="Service"] button').all_text_contents() == [
+                "Garden service", "Unmapped service", "Alpha service", "Zulu service"]
+            assert await service_records.locator('td[data-label="Git repository"] a').count() == 4
+            await service_pal.locator("[data-service-group-toggle]").click()
+            await expect(page.locator(".service-record:visible")).to_have_count(2)
+            await page.locator("#refresh").click()
+            await expect(page.locator(".service-record:visible")).to_have_count(2)
+            await page.locator("#service-order").select_option("all")
+            await expect(page.locator(".service-record:visible")).to_have_count(4)
+            await page.locator("#service-order").select_option("category")
+            await expect(page.locator(".service-record:visible")).to_have_count(2)
+            await page.locator("#search").fill("Zulu service")
+            await expect(service_groups).to_have_count(1)
+            await expect(service_pal).to_contain_text("1 service")
+            await page.locator("#service-groups-toggle").click()
+            await expect(page.locator(".service-record:visible")).to_have_count(1)
+            await page.reload()
+            await expect(page.locator("#service-order")).to_have_value("category")
+            await expect(page.locator("#search")).to_have_value("Zulu service")
+            await page.locator("#search").fill("")
+            await page.locator("#service-groups-toggle").click()
+            await expect(page.locator(".service-record:visible")).to_have_count(0)
+            await page.locator("#service-groups-toggle").click()
+            await expect(page.locator(".service-record:visible")).to_have_count(4)
+            await page.locator('#head [data-column-key="category"]').click()
+            await page.locator("#column-menu [data-none]").click()
+            await page.locator("#column-menu").get_by_role("checkbox", name="PAL", exact=False).check()
+            await page.locator("#column-menu [data-apply]").click()
+            await expect(service_groups).to_have_count(1)
+            await expect(service_records).to_have_count(2)
+            await page.goto(url + "/#list?tab=services&svcOrder=category")
+            await expect(service_groups).to_have_count(3)
+            for width in [320, 390, 1440]:
+                await page.set_viewport_size({"width": width, "height": 1000})
+                assert await page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+                if width < 600:
+                    for group in await service_groups.all():
+                        boxes = [await group.locator(selector).bounding_box() for selector in
+                                 [".workflow-owner", ".database-group-count", "[data-service-group-toggle]"]]
+                        centers = [box["y"] + box["height"] / 2 for box in boxes]
+                        assert max(centers) - min(centers) < 2
+                        assert boxes[-1]["height"] >= 44
+                await page.screenshot(path=str(root / "_scratch" / f"service-category-{width}.png"), full_page=True)
+            await page.locator("#search").fill("no matching service")
+            await expect(service_groups).to_have_count(0)
+            await expect(page.locator("#service-groups-toggle")).to_be_disabled()
+            await page.locator("#tabs [data-tab=workflows]").click()
+            await expect(page.locator("#service-tools")).to_be_hidden()
+            await page.locator("#tabs [data-tab=services]").click()
+            await expect(page.locator("#service-order")).to_have_value("category")
             assert not errors, errors
             await browser.close()
             print(json.dumps({"checks": ["index sync column, filter reload, summary and reasons", "owner groups and counts", "individual and all collapse",

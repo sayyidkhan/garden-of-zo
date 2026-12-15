@@ -18,11 +18,11 @@ export function renderInventoryFilters() {
     <div class="inventory-filter-field"><label for="sort">Sort by</label><select id="sort" aria-label="Sort records"></select></div>`;
 }
 
-function renderGroupingControls(kind: "database" | "workflow") {
+function renderGroupingControls(kind: "database" | "workflow" | "service") {
   const database = kind === "database";
   const toggle = `<button type="button" class="database-group-link" id="${kind}-groups-toggle"${database ? ' data-database-groups-action="collapse"' : ""}>Collapse all</button>`;
-  return `<div class="inventory-grouping${database ? ' database-view-actions' : ''}"${database ? '' : ' id="workflow-tools" hidden'}>
-      <label class="inventory-grouping-label"><select id="${kind}-order" aria-label="${database ? 'Database' : 'Workflow'} grouping"><option value="grouped">Group by owner</option><option value="all">Across projects</option></select></label>
+  return `<div class="inventory-grouping${database ? ' database-view-actions' : ''}"${database ? '' : ` id="${kind}-tools" hidden`}>
+      <label class="inventory-grouping-label"><select id="${kind}-order" aria-label="${database ? 'Database' : kind === "service" ? 'Service' : 'Workflow'} grouping">${kind === "service" ? "" : '<option value="grouped">Group by owner</option>'}${database ? "" : '<option value="category">Group by category</option>'}<option value="all">Across projects</option></select></label>
       ${database ? `<div id="database-group-controls" aria-label="Database groups" hidden>${toggle}</div>` : toggle}
     </div>`;
 }
@@ -51,6 +51,7 @@ export function renderInventory(cards = "") {
       ${renderGroupingControls("database")}
     </div>
     ${renderGroupingControls("workflow")}
+    ${renderGroupingControls("service")}
     <p id="workflow-index-note" hidden><strong id="workflow-sync-summary" role="status" aria-live="polite"></strong><br>Compare workflow identity, triggers and captured schedules with the local <a href="https://github.com/sayyidkhan/zo-workflows/blob/main/index.yaml" target="_blank" rel="noopener noreferrer">zo-workflows index</a>. Prompts and schedules are captured; provider restore checks are still pending.</p>
     <div class="column-summary" data-columns-summary hidden role="status"></div>
     <div class="table-wrap"><table aria-label="Inventory records"><thead id="head"></thead><tbody id="rows"></tbody></table></div>

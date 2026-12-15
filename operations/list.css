@@ -845,9 +845,9 @@
 #inventory .inventory-grouping { display:flex; justify-content:flex-end; align-items:center; gap:12px; margin-left:auto; flex:none }
 #inventory .inventory-grouping-label { display:flex; min-width:0; color:var(--muted); font-size:12px }
 #inventory .inventory-grouping .database-group-link { min-height:44px; min-width:72px; padding:0; font-size:13px }
-#inventory #workflow-tools { margin-bottom:12px }
-#inventory :is(#database-order,#workflow-order) { appearance:none; -webkit-appearance:none; box-sizing:border-box; min-height:36px; max-width:100%; border:1px solid var(--line); border-radius:8px; color:var(--text); background:#10282d; padding:7px 36px 7px 12px; font:inherit; cursor:pointer; background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%2395aaa9' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"); background-repeat:no-repeat; background-position:right 12px center; background-size:16px }
-@media (forced-colors:active) { #inventory :is(#database-order,#workflow-order) { appearance:auto; -webkit-appearance:auto; background-image:none } }
+#inventory :is(#workflow-tools,#service-tools) { margin-bottom:12px }
+#inventory :is(#database-order,#workflow-order,#service-order) { appearance:none; -webkit-appearance:none; box-sizing:border-box; min-height:36px; max-width:100%; border:1px solid var(--line); border-radius:8px; color:var(--text); background:#10282d; padding:7px 36px 7px 12px; font:inherit; cursor:pointer; background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%2395aaa9' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"); background-repeat:no-repeat; background-position:right 12px center; background-size:16px }
+@media (forced-colors:active) { #inventory :is(#database-order,#workflow-order,#service-order) { appearance:auto; -webkit-appearance:auto; background-image:none } }
 #inventory .database-purpose { display:block }
 #inventory .database-text { min-width:0 }
 #inventory .database-text { width:100% }
@@ -866,7 +866,7 @@
 #inventory .database-backup-feedback { color:var(--muted); font-size:11px; overflow-wrap:anywhere }
 #inventory .database-backup-feedback:empty { display:none }
 @media(max-width:600px) {
-  #inventory .database-quick-filters button,#inventory :is(#database-order,#workflow-order) { min-height:44px }
+  #inventory .database-quick-filters button,#inventory :is(#database-order,#workflow-order,#service-order) { min-height:44px }
   #inventory .database-text.is-truncated summary { min-height:44px }
   #inventory .database-text-toggle { min-height:24px; padding-top:3px; font-size:12px }
 }
@@ -1064,7 +1064,7 @@
 
 @media(max-width:600px) {
   #inventory .inventory-grouping { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:12px; width:100%; margin:0 }
-  #inventory #workflow-tools { margin-bottom:12px }
+  #inventory :is(#workflow-tools,#service-tools) { margin-bottom:12px }
   #inventory .inventory-grouping select { min-width:0; width:100%; font-size:12px }
   #inventory .inventory-grouping .database-group-link { font-size:12px; min-width:68px }
 }
@@ -1079,7 +1079,20 @@
 }
 
 @media(max-width:600px) {
-  #inventory .workflow-scroll .workflow-group-heading .database-group-count { grid-template-columns:minmax(0,1fr) }
+  #inventory .workflow-scroll table.workflow-table tr.workflow-group th { padding:10px 12px; border:1px solid var(--line); border-radius:10px; background:rgba(138,199,180,.05) }
+  #inventory .workflow-scroll .workflow-group-heading { grid-template-columns:minmax(0,1fr) max-content 44px; align-items:center; gap:3px 10px }
+  #inventory .workflow-scroll .workflow-group-heading .database-owner,
+  #inventory .workflow-scroll .workflow-group-heading .database-owner .entity { grid-column:1; grid-row:1; font-size:17px; min-width:0; line-height:1.3 }
+  #inventory .workflow-scroll .workflow-group-heading:not(:has(.database-ownership)) .database-owner { grid-row:1 / 3 }
+  #inventory .workflow-scroll .workflow-group-heading .database-ownership { grid-column:1; grid-row:2; padding:0; font-size:11px; min-width:0; overflow-wrap:anywhere; color:var(--muted) }
+  #inventory .workflow-scroll .workflow-group-heading .database-group-count { grid-column:2; grid-row:1 / 3; display:block; width:auto; padding:5px 8px; border:1px solid rgba(138,199,180,.16); border-radius:6px; background:rgba(138,199,180,.04) }
+  #inventory .workflow-scroll .database-group-count > .database-group-total { flex-direction:row; align-items:baseline; gap:4px; white-space:nowrap }
+  #inventory .workflow-scroll .database-group-total .database-stat-label { font-size:11px; text-transform:none }
+  #inventory .workflow-scroll .database-group-total .database-stat-value { font-size:12px }
+  #inventory .workflow-scroll .workflow-group-heading .database-group-toggle { grid-column:3; grid-row:1 / 3; align-self:center; width:44px; height:44px; padding:0; border-radius:8px; font-size:0; text-decoration:none }
+  #inventory .workflow-scroll .workflow-group-heading .database-group-toggle::after { content:""; width:8px; height:8px; border-right:1.5px solid currentColor; border-bottom:1.5px solid currentColor; transform:translateY(2px) rotate(225deg) }
+  #inventory .workflow-scroll .workflow-group-heading .database-group-toggle[aria-expanded="false"]::after { transform:translateY(-2px) rotate(45deg) }
+  #inventory .workflow-scroll .workflow-group-heading .database-group-toggle:focus-visible { outline:2px solid var(--gold); outline-offset:2px }
 }
 
 #inventory .workflow-sync { display:inline-flex; align-items:center; gap:7px; border:0; padding:0; background:none; color:var(--muted); font:500 12px/1.5 var(--sans); text-align:left }

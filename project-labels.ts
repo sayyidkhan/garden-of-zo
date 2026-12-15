@@ -44,7 +44,7 @@ const groups: [ProjectOwnership["category"], ProjectOwnership["subcategory"], st
   ["PAL", "LEGACY", ["pal-openclaw", "pal-agent-orin-openclaw-backup", "openclaw-dashboard"]],
   ["GOZ", "PLATFORM", ["zo-platform"]],
   ["GOZ", "INFRASTRUCTURE", ["zo-router", "public-apps", "private-apps", "zo-pocketbase", "kasm-browser", "tailscale"]],
-  ["GOZ", "APP", ["zo-drive", "zotube", "zo-tube", "zo-moments", "zo-memories", "zo-backlog", "zo-order-tracker"]],
+  ["GOZ", "APP", ["zo-drive", "zominai-runtime", "zotube", "zo-tube", "zo-moments", "zo-memories", "zo-backlog", "zo-order-tracker"]],
   ["GOZ", "MONITORING", ["zo-usage"]],
   ["GOZ", "WEBSITE", ["openzo"]],
   ["GITHUB", "APP", ["itachiscrow", "afterimage", "astranium", "astranium-review", "stripe-hack"]],
