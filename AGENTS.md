@@ -1,6 +1,7 @@
 # Garden of Zo platform
 
 - Keep `README.md` a concise project overview, maintenance entry point and documentation index. Put detailed interface behaviour in `docs/interface.md`, inventory rules in `docs/inventory.md`, record-access constraints in `docs/database-viewer.md`, backup procedures in `docs/database-backups.md` and `docs/file-backups.md`, and check commands in `docs/verification.md`. Read only the references relevant to the change; use workspace history for dated work notes.
+- When cloud backups fail, always check https://status.pipedream.com for an integration-provider outage before changing local configuration or authentication. Check local backup health separately; see `docs/database-backups.md#cloud-backup-troubleshooting`.
 
 - Canonical project ownership labels and role legend: `docs/project-labels.md`. Use `skills/garden-project-labels/SKILL.md` when classifying projects, reviewing labels or maintaining ownership metadata; workspace `Skills/garden-project-labels` links to this repository's skill. Keep category/sub-category separate from catalogue display categories and access levels. Consult pending ownership entries before applying labels; recording the legend does not move folders or change services.
 - This is the `GOZ | PLATFORM` app: Garden homepage, Atlas, catalogue and read-only private inventory. Repository remote: `sayyidkhan/garden-of-zo`. Router infrastructure is the sibling `../zo-router` checkout with its own repository and services.

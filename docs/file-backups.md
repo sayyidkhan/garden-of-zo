@@ -15,3 +15,7 @@ Local ZIPs and private evidence live under `/home/workspace/Data/workspace_guida
 Run `PYTHONPATH=operations python3 -m unittest discover -s tests/python -p 'guidance_backups_test.py'`, `bun test` and `python3.12 tests/guidance-backups.browser.py` for disposable backup/recovery tests, access controls and desktop/phone UI checks. Restore a ZIP into a private temporary directory, verify its checksums and review differences before copying selected documents back; restoring documentation does not restart services or change runtime installations.
 
 The private worker response is read with an 8 MB byte limit, matching the metadata reader, so larger saved histories retain their verified local evidence and any cloud retry warning. Per-archive file inventories can exceed 32 KB. Reading the status does not create, upload or delete backups.
+
+## Cloud backup troubleshooting
+
+When a Drive upload or verification fails, always check [Pipedream status](https://status.pipedream.com) for an integration-provider outage. Follow the shared [cloud backup troubleshooting procedure](database-backups.md#cloud-backup-troubleshooting); verify local ZIP health separately and preserve existing copies while cloud retries are pending.
